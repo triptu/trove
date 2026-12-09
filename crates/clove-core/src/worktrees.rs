@@ -660,8 +660,11 @@ fn carry(src: &Path, dst: &Path) -> Result<usize> {
         }
         return Ok(0);
     }
-    let same = dst.metadata().is_ok_and(|d| d.len() == meta.len())
-        && std::fs::read(src).ok() == std::fs::read(dst).ok();
+    // Copies keep their modification time: same size and time is the same file, without reading it.
+    let same = dst.metadata().is_ok_and(|d| {
+        d.len() == meta.len()
+            && (d.modified().ok() == meta.modified().ok() || std::fs::read(src).ok() == std::fs::read(dst).ok())
+    });
     if same {
         return Ok(0);
     }
