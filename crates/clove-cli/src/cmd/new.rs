@@ -112,7 +112,11 @@ pub fn adopt(ctx: &Ctx, a: &AdoptArgs) -> Result<()> {
         name: a.name.clone(),
         no_setup: a.no_setup,
     };
-    let info = c.adopt(&w.path, &opts, ctx.reporter())?;
+    let info = if a.in_place {
+        c.adopt_in_place(&w.path, ctx.reporter())?
+    } else {
+        c.adopt(&w.path, &opts, ctx.reporter())?
+    };
     c.spawn_spare_fill();
     if ctx.json {
         return output::emit(&info);

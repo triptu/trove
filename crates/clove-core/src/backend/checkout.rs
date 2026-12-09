@@ -44,6 +44,11 @@ fn trash_checkpoints(l: &Layout, id: &str) -> PathBuf {
     store_dir(l).join("trash-checkpoints").join(id)
 }
 
+/// A plain worktree on its way to becoming a clone at its own path.
+pub(crate) fn adopting_dir(l: &Layout, name: &str) -> PathBuf {
+    store_dir(l).join("adopting").join(name)
+}
+
 fn aside(l: &Layout, name: &str) -> PathBuf {
     store_dir(l).join("rewinding").join(name)
 }
@@ -95,7 +100,7 @@ fn clone_tree(src: &Path, dst: &Path) -> Result<()> {
 /// Deletes a clone-sized tree without waiting: renames it into
 /// `.trove/deleting` and leaves the unlinking (a minute for a big
 /// node_modules) to a detached `rm`. The space comes back as it runs.
-fn delete_soon(l: &Layout, p: &Path) -> Result<()> {
+pub(crate) fn delete_soon(l: &Layout, p: &Path) -> Result<()> {
     if !p.exists() {
         return Ok(());
     }

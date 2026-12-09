@@ -212,6 +212,9 @@ Options:
       --no-setup     Skip setup steps
       --no-cd        Stay in the current directory (with shell integration, adopt cds by default)
   -v, --verbose      Show every line of step output
+      --in-place     Keep the worktree's path and name: the clone takes its place, detached ones
+                     included, with uncommitted changes and ignored files that aren't build output.
+                     Refused while a process works inside it
   -h, --help         Print help
 --- stderr
 $ clove remove --help

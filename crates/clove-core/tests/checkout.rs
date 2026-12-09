@@ -50,6 +50,8 @@ fn clones_of_the_main_checkout() {
         std::env::set_var("CLOVE_CLONE_ROOT", t.join("clones"));
         std::env::set_var("CLOVE_CONFIG", t.join("no-user-config.toml"));
         std::env::set_var("CLOVE_NO_DISK_PRESSURE", "1");
+        // trove-git may be the `git` on PATH: worktrees here are made by plain git.
+        std::env::set_var("TROVE_GIT_SHIM_OFF", "1");
         std::env::set_var("GIT_CONFIG_GLOBAL", "/dev/null");
         std::env::set_var("GIT_AUTHOR_NAME", "t");
         std::env::set_var("GIT_AUTHOR_EMAIL", "t@t");
@@ -73,7 +75,10 @@ fn clones_of_the_main_checkout() {
     std::fs::write(root.join(".env"), "SECRET=1\n").unwrap();
 
     // A plain worktree of the repo, made by git: trove must never touch it.
-    sh(&root, &format!("git worktree add -q -b plain {}", t.join("plain").display()));
+    sh(
+        &root,
+        &format!("git worktree add -q -b plain {}", t.join("plain").display()),
+    );
 
     let c = Clove::discover(&root).unwrap();
     c.init(&Silent).unwrap();
@@ -171,6 +176,80 @@ fn clones_of_the_main_checkout() {
         sh(&root, "git rev-parse HEAD"),
         sh(&root, "git rev-parse origin/main")
     );
+
+    // A plain worktree in the clone root becomes a clone at its own path.
+    let old = t.join("clones/old-work");
+    sh(
+        &root,
+        &format!("git worktree add -q -b old-work {} origin/main", old.display()),
+    );
+    sh(
+        &old,
+        "echo committed > c.txt && git add c.txt && git commit -qm c",
+    );
+    std::fs::write(old.join("app.txt"), "uncommitted\n").unwrap();
+    std::fs::write(old.join("new.txt"), "untracked\n").unwrap();
+    std::fs::write(old.join(".env"), "SECRET=mine\n").unwrap();
+    std::fs::write(root.join(".git/info/exclude"), "dist/\n").unwrap();
+    std::fs::create_dir_all(old.join("dist")).unwrap();
+    std::fs::write(old.join("dist/stale"), "build output\n").unwrap();
+    let committed = sh(&old, "git rev-parse HEAD");
+    // Not while something works inside it.
+    let mut holder = Command::new("sleep").arg("30").current_dir(&old).spawn().unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    let busy = c.adopt_in_place(&old, &Silent);
+    holder.kill().unwrap();
+    let _ = holder.wait();
+    assert!(busy.is_err(), "refused while in use");
+    assert_eq!(sh(&old, "git branch --show-current"), "old-work");
+    assert_eq!(
+        std::fs::read_to_string(old.join("app.txt")).unwrap(),
+        "uncommitted\n"
+    );
+
+    let adopted = c.adopt_in_place(&old, &Silent).unwrap();
+    assert_eq!(adopted.path, old, "same folder");
+    assert_eq!(sh(&old, "git branch --show-current"), "old-work");
+    assert_eq!(sh(&old, "git rev-parse HEAD"), committed);
+    assert_eq!(
+        std::fs::read_to_string(old.join("app.txt")).unwrap(),
+        "uncommitted\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(old.join("new.txt")).unwrap(),
+        "untracked\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(old.join(".env")).unwrap(),
+        "SECRET=mine\n",
+        "its own .env, not main's"
+    );
+    assert!(
+        !old.join("dist/stale").exists(),
+        "build output is not carried over"
+    );
+    assert!(
+        old.join("deps/installed").exists(),
+        "dependencies come from the main checkout"
+    );
+    assert!(sh(&old, "git rev-parse --git-dir").ends_with("worktrees/clove-old-work"));
+    let list = sh(&root, "git worktree list --porcelain");
+    assert_eq!(
+        list.matches(&format!("worktree {}\n", old.display())).count(),
+        1,
+        "{list}"
+    );
+
+    // A detached one keeps its commit.
+    let det = t.join("clones/det-work");
+    sh(
+        &root,
+        &format!("git worktree add -q --detach {} origin/main~1", det.display()),
+    );
+    let at = sh(&det, "git rev-parse HEAD");
+    c.adopt_in_place(&det, &Silent).unwrap();
+    assert_eq!(sh(&det, "git rev-parse HEAD"), at);
+    assert_eq!(sh(&det, "git branch --show-current"), "");
 
     // Removing trove from the repo, every clone with it, leaves every other
     // worktree registered.

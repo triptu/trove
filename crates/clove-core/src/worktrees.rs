@@ -599,6 +599,275 @@ impl Clove {
     }
 }
 
+/// Build output and dependency folders: rebuilt by setup, never carried over.
+#[cfg(target_os = "macos")]
+const REBUILT: &[&str] = &[
+    "node_modules",
+    ".turbo",
+    ".next",
+    ".nuxt",
+    ".svelte-kit",
+    ".parcel-cache",
+    ".vite",
+    ".expo",
+    "dist",
+    "build",
+    "out",
+    "coverage",
+    "target",
+    ".build",
+    "DerivedData",
+    ".gradle",
+    "Pods",
+    ".venv",
+    "venv",
+    "__pycache__",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+    ".cache",
+    ".DS_Store",
+];
+
+#[cfg(target_os = "macos")]
+fn rebuilt(rel: &str) -> bool {
+    rel.split('/')
+        .any(|c| REBUILT.contains(&c) || c.ends_with(".egg-info"))
+}
+
+/// Copies `src` to `dst` unless `dst` already holds the same thing: a folder
+/// merged entry by entry, a file replaced when its size or bytes differ.
+/// Copy-on-write where the volume allows. Returns how many files it copied.
+#[cfg(target_os = "macos")]
+fn carry(src: &Path, dst: &Path) -> Result<usize> {
+    let meta = src.symlink_metadata()?;
+    if meta.is_dir() {
+        if !dst.exists() {
+            copy_cow(src, dst)?;
+            return Ok(1);
+        }
+        let mut n = 0;
+        for e in std::fs::read_dir(src)? {
+            let e = e?;
+            n += carry(&e.path(), &dst.join(e.file_name()))?;
+        }
+        return Ok(n);
+    }
+    if meta.file_type().is_symlink() {
+        if dst.symlink_metadata().is_err() {
+            std::os::unix::fs::symlink(std::fs::read_link(src)?, dst)?;
+            return Ok(1);
+        }
+        return Ok(0);
+    }
+    let same = dst.metadata().is_ok_and(|d| d.len() == meta.len())
+        && std::fs::read(src).ok() == std::fs::read(dst).ok();
+    if same {
+        return Ok(0);
+    }
+    if let Some(p) = dst.parent() {
+        std::fs::create_dir_all(p)?;
+    }
+    let tmp = dst.with_extension("trove-carry");
+    let _ = std::fs::remove_file(&tmp);
+    copy_cow(src, &tmp)?;
+    std::fs::rename(&tmp, dst)?;
+    Ok(1)
+}
+
+#[cfg(target_os = "macos")]
+fn copy_cow(src: &Path, dst: &Path) -> Result<()> {
+    #[cfg(target_os = "macos")]
+    if crate::util::clonefile(src, dst).is_ok() {
+        return Ok(());
+    }
+    let ok = std::process::Command::new("cp")
+        .arg("-Rp")
+        .arg(src)
+        .arg(dst)
+        .status()?
+        .success();
+    if !ok {
+        bail!("copy {} to {}", src.display(), dst.display());
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+impl Clove {
+    /// Turns a plain git worktree into a clone at the same path, on the same
+    /// branch (or the same detached commit), so whatever points at the folder
+    /// (an agent thread, an editor) keeps working. Uncommitted changes come
+    /// along, and so do ignored files that aren't build output or dependencies
+    /// (an edited `.env`, a local database). Refuses while a process works
+    /// inside it. The old copy is deleted in the background: that frees the
+    /// space its checkout and build output took.
+    pub fn adopt_in_place(&self, path: &Path, r: &dyn Reporter) -> Result<CloneInfo> {
+        let record = self.require_record()?;
+        if !record.backend.is_checkout() {
+            bail!("adopting in place needs golden = \"checkout\"");
+        }
+        // Straight from git: the cached worktree list can trail a worktree made a moment ago.
+        let path = &path
+            .canonicalize()
+            .with_context(|| format!("{} is gone from disk", path.display()))?;
+        let admin = git::out(path, &["rev-parse", "--path-format=absolute", "--git-dir"])
+            .ok()
+            .map(PathBuf::from)
+            .filter(|a| a.parent() == Some(self.common_dir.join("worktrees").as_path()))
+            .with_context(|| format!("{} is not a linked git worktree of {}", path.display(), self.name))?;
+        if admin
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with("clove-"))
+        {
+            bail!("{} is a clone already", path.display());
+        }
+        if admin.join("locked").exists() {
+            bail!("{} is locked", path.display());
+        }
+        let dirty = !git::out(path, &["status", "--porcelain"])?.trim().is_empty();
+        struct Plain {
+            name: String,
+            path: PathBuf,
+            branch: Option<String>,
+            dirty: Option<bool>,
+        }
+        let w = Plain {
+            name: path
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default(),
+            path: path.clone(),
+            branch: git::current_branch(path),
+            dirty: Some(dirty),
+        };
+        let name = w.name.clone();
+        if sanitize_name(&name) != name || self.clone_mount(&name) != w.path {
+            bail!(
+                "{} is not directly in the clone root under a plain name",
+                w.path.display()
+            );
+        }
+        if self.clone_meta(&name)?.is_some() || self.clone_dir(&name).exists() {
+            bail!("clone `{name}` already exists");
+        }
+        let users = crate::backend::users(&w.path);
+        if !users.is_empty() {
+            let mut who: Vec<String> = users.iter().map(crate::backend::describe).collect();
+            who.dedup();
+            bail!(
+                "{} is in use ({}); try again when it is idle",
+                w.name,
+                who.join(", ")
+            );
+        }
+        let head = git::out(&w.path, &["rev-parse", "HEAD"])?;
+        // Ignored files worth keeping, listed before the move.
+        let ignored = git::out(
+            &w.path,
+            &[
+                "ls-files",
+                "--others",
+                "--ignored",
+                "--exclude-standard",
+                "--directory",
+                "-z",
+            ],
+        )?;
+        let keep: Vec<String> = ignored
+            .split('\0')
+            .map(|e| e.trim_end_matches('/').to_string())
+            .filter(|e| !e.is_empty() && !rebuilt(e))
+            .collect();
+        let stash = if w.dirty == Some(true) {
+            let msg = format!("trove: {name}'s changes, moving to a clone in place");
+            git::run_ok(
+                &w.path,
+                &["stash", "push", "--include-untracked", "--quiet", "-m", &msg],
+            )
+            .with_context(|| format!("stash {name}'s changes"))?;
+            Some(git::out(&w.path, &["rev-parse", "refs/stash"])?)
+        } else {
+            None
+        };
+        let restore_old = |aside: Option<&Path>| {
+            if let Some(a) = aside {
+                let _ = std::fs::rename(a, &w.path);
+            }
+            if let Some(b) = &w.branch {
+                let _ = git::run_ok(&w.path, &["switch", "--quiet", b]);
+            }
+            if let Some(sha) = &stash {
+                let _ = unstash(&w.path, sha);
+            }
+        };
+        // Frees the branch for the clone; the old registration stays until the end.
+        if let Err(e) = git::run_ok(&w.path, &["switch", "--quiet", "--detach"]) {
+            restore_old(None);
+            return Err(e).with_context(|| format!("detach {name}"));
+        }
+        let aside = crate::backend::checkout::adopting_dir(&self.layout(), &name);
+        if let Some(p) = aside.parent() {
+            std::fs::create_dir_all(p)?;
+        }
+        if let Err(e) = std::fs::rename(&w.path, &aside) {
+            restore_old(None);
+            return Err(e).with_context(|| format!("move {} aside", w.path.display()));
+        }
+        let new = NewOptions {
+            branch: w.branch.clone(),
+            base: w.branch.is_none().then(|| head.clone()),
+            detach: w.branch.is_none(),
+            name: Some(name.clone()),
+            fetch: Some(false),
+            ..Default::default()
+        };
+        let info = match self.new_clone(&new, r) {
+            Ok(i) => i,
+            Err(e) => {
+                restore_old(Some(&aside));
+                return Err(e.context(format!("no clone made; {name} is back as it was")));
+            }
+        };
+        if let Some(sha) = &stash
+            && let Err(e) = unstash(&info.path, sha)
+        {
+            r.event(Event::Warn {
+                message: format!(
+                    "couldn't apply {name}'s changes in the clone ({e:#}); they stay in stash {sha}, and the old copy at {}",
+                    aside.display()
+                ),
+            });
+            return Ok(info);
+        }
+        let mut carried = 0;
+        for rel in &keep {
+            let src = aside.join(rel);
+            if src.symlink_metadata().is_ok() {
+                carried += carry(&src, &info.path.join(rel)).with_context(|| format!("carry {rel} over"))?;
+            }
+        }
+        if carried > 0 {
+            r.event(Event::Info {
+                message: format!(
+                    "carried {carried} ignored file{} over",
+                    if carried == 1 { "" } else { "s" }
+                ),
+            });
+        }
+        // The old registration (detached, folder moved), then the old files.
+        if let Ok(gitfile) = std::fs::read_to_string(aside.join(".git"))
+            && let Some(admin) = gitfile.trim().strip_prefix("gitdir: ")
+            && Path::new(admin).starts_with(self.common_dir.join("worktrees"))
+            && Path::new(admin) != self.clone_admin(&name)
+        {
+            let _ = std::fs::remove_dir_all(admin);
+        }
+        crate::backend::checkout::delete_soon(&self.layout(), &aside)?;
+        Ok(info)
+    }
+}
+
 /// Applies stash `sha` in `dir` (index too) and drops it from the stash list.
 fn unstash(dir: &Path, sha: &str) -> Result<()> {
     git::run_ok(dir, &["stash", "apply", "--index", "--quiet", sha])?;

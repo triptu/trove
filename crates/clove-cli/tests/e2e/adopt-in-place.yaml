@@ -1,0 +1,15 @@
+about: with the main checkout as the golden worktree, adopt --in-place turns a plain worktree in the clone root into a clone at the same path, its branch and uncommitted changes kept.
+os: [macos]
+fixture: basic
+env: { TROVE_GIT_SHIM_OFF: "1" }
+steps:
+  - sh: sed -i '' 's/^golden = "image"$/golden = "checkout"/' .clove.toml
+  - run: clove init --yes --json
+  - sh: mkdir -p ${clones} && git worktree add -q -b feat/p ${clones}/wt-p && echo dirty >> ${clones}/wt-p/app.txt
+  - run: clove adopt wt-p --in-place --no-cd --json
+    expect:
+      json: { name: wt-p, branch: feat/p }
+      contains: { "${clones}/wt-p/app.txt": "hello\ndirty" }
+  - run: git status --porcelain && git rev-parse --git-dir
+    in: ${clones}/wt-p
+    expect: { stdout: [" M app.txt", "worktrees/clove-wt-p"] }

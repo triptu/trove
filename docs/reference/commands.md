@@ -132,6 +132,7 @@ trove adopt [OPTIONS] <WORKTREE>
 | `-n, --name <NAME>` | Clone name (default: the branch with / turned into -) |
 | `--no-setup` | Skip setup steps |
 | `--no-cd` | Stay in the current directory (with shell integration, adopt cds by default) |
+| `--in-place` | Keep the worktree's path and name: the clone takes its place, detached ones included, with uncommitted changes and ignored files that aren't build output. Refused while a process works inside it |
 
 ## clove remove
 
