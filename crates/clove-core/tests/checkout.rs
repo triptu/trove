@@ -208,6 +208,11 @@ fn clones_of_the_main_checkout() {
     );
 
     let adopted = c.adopt_in_place(&old, &Silent).unwrap();
+    assert_eq!(
+        sh(&root, "git stash list"),
+        "",
+        "the shared stash list is left alone"
+    );
     assert_eq!(adopted.path, old, "same folder");
     assert_eq!(sh(&old, "git branch --show-current"), "old-work");
     assert_eq!(sh(&old, "git rev-parse HEAD"), committed);

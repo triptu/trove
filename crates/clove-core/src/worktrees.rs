@@ -663,7 +663,8 @@ fn carry(src: &Path, dst: &Path) -> Result<usize> {
     // Copies keep their modification time: same size and time is the same file, without reading it.
     let same = dst.metadata().is_ok_and(|d| {
         d.len() == meta.len()
-            && (d.modified().ok() == meta.modified().ok() || std::fs::read(src).ok() == std::fs::read(dst).ok())
+            && (d.modified().ok() == meta.modified().ok()
+                || std::fs::read(src).ok() == std::fs::read(dst).ok())
     });
     if same {
         return Ok(0);
@@ -789,7 +790,15 @@ impl Clove {
                 &["stash", "push", "--include-untracked", "--quiet", "-m", &msg],
             )
             .with_context(|| format!("stash {name}'s changes"))?;
-            Some(git::out(&w.path, &["rev-parse", "refs/stash"])?)
+            let sha = git::out(&w.path, &["rev-parse", "refs/stash"])?;
+            // Off the stash list, which every worktree shares: a `git stash pop`
+            // elsewhere must never pick these changes up. A private ref keeps them.
+            git::run_ok(
+                &w.path,
+                &["update-ref", &format!("refs/trove/adopt/{name}"), &sha],
+            )?;
+            git::run_ok(&w.path, &["stash", "drop", "--quiet"])?;
+            Some(sha)
         } else {
             None
         };
@@ -837,7 +846,7 @@ impl Clove {
         {
             r.event(Event::Warn {
                 message: format!(
-                    "couldn't apply {name}'s changes in the clone ({e:#}); they stay in stash {sha}, and the old copy at {}",
+                    "couldn't apply {name}'s changes in the clone ({e:#}); they stay in refs/trove/adopt/{name} ({sha}), and the old copy at {}",
                     aside.display()
                 ),
             });
@@ -867,6 +876,12 @@ impl Clove {
             let _ = std::fs::remove_dir_all(admin);
         }
         crate::backend::checkout::delete_soon(&self.layout(), &aside)?;
+        if stash.is_some() {
+            let _ = git::run_ok(
+                &self.root,
+                &["update-ref", "-d", &format!("refs/trove/adopt/{name}")],
+            );
+        }
         Ok(info)
     }
 }
