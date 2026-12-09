@@ -872,8 +872,18 @@ impl Clove {
 }
 
 /// Applies stash `sha` in `dir` (index too) and drops it from the stash list.
+/// When the staged part can't be restored, applies it unstaged instead; a
+/// failed attempt is undone first, so nothing is left half applied.
 fn unstash(dir: &Path, sha: &str) -> Result<()> {
-    git::run_ok(dir, &["stash", "apply", "--index", "--quiet", sha])?;
+    if git::run_ok(dir, &["stash", "apply", "--index", "--quiet", sha]).is_err() {
+        git::run_ok(dir, &["reset", "--hard", "--quiet"])?;
+        git::run_ok(dir, &["clean", "-fdq"])?;
+        if let Err(e) = git::run_ok(dir, &["stash", "apply", "--quiet", sha]) {
+            git::run_ok(dir, &["reset", "--hard", "--quiet"])?;
+            git::run_ok(dir, &["clean", "-fdq"])?;
+            return Err(e);
+        }
+    }
     let list = git::out(dir, &["stash", "list", "--format=%H"]).unwrap_or_default();
     if let Some(i) = list.lines().position(|l| l.trim() == sha) {
         let _ = git::run_ok(dir, &["stash", "drop", "--quiet", &format!("stash@{{{i}}}")]);
