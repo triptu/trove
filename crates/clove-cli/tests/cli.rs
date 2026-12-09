@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 const CONFIG: &str = r#"
+golden = "image"
 image_size = "2G"
 [refresh]
 auto = false
@@ -80,7 +81,7 @@ struct Env {
 impl Env {
     /// Runs clove in `dir` with nothing from the caller's environment but PATH.
     fn run(&self, dir: &Path, args: &[&str], stdin: Option<&str>) -> String {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_clove"));
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_trove"));
         cmd.args(args)
             .current_dir(dir)
             .env_clear()

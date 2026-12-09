@@ -145,6 +145,7 @@ mod tests {
             config: crate::Config {
                 base: "main".into(),
                 clone_root: d.path().join("app.clove"),
+                golden: crate::config::Golden::Image,
                 image_size: "300G".into(),
                 fetch: true,
                 fetch_interval: 300,

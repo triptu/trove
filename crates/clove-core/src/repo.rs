@@ -12,11 +12,18 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
-/// Root of all clove state. `CLOVE_HOME` overrides `~/.clove`.
+/// Root of all state. `CLOVE_HOME` overrides `state_dir` in the personal
+/// config file, which overrides `~/.trove`.
 pub fn state_home() -> PathBuf {
-    std::env::var_os("CLOVE_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| home().join(".clove"))
+    if let Some(p) = std::env::var_os("CLOVE_HOME") {
+        return PathBuf::from(p);
+    }
+    crate::config::read(&crate::config::user_config_path())
+        .ok()
+        .flatten()
+        .and_then(|f| f.state_dir)
+        .map(|d| crate::util::expand(&d, &[]))
+        .unwrap_or_else(|| home().join(".trove"))
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -222,6 +229,7 @@ impl Clove {
             repo: self.name.clone(),
             id: self.id.clone(),
             image_size: self.config.image_size.clone(),
+            source: self.root.clone(),
         }
     }
     pub fn golden_dir(&self) -> PathBuf {
@@ -234,7 +242,17 @@ impl Clove {
         self.layout().golden_mount()
     }
     pub fn golden_worktree(&self) -> PathBuf {
+        if self.golden_is_checkout() {
+            return self.root.clone();
+        }
         self.golden_mount().join(&self.name)
+    }
+    /// The main checkout is the golden worktree (see `backend::checkout`).
+    pub fn golden_is_checkout(&self) -> bool {
+        self.record()
+            .ok()
+            .flatten()
+            .is_some_and(|r| r.backend.is_checkout())
     }
     pub fn spare_dir(&self) -> PathBuf {
         self.layout().spare_dir()
@@ -265,10 +283,20 @@ impl Clove {
     /// The worktree sits one level inside the volume so the volume's own files
     /// (`.fseventsd`, `.Trashes`) stay out of `git status`, and the folder keeps
     /// the repo's name for tools that care.
+    /// A checkout-backed clone is a plain folder with no volume files: the
+    /// worktree is the folder itself.
     pub fn clone_worktree(&self, name: &str) -> PathBuf {
+        if self.golden_is_checkout() {
+            return self.clone_mount(name);
+        }
         self.clone_mount(name).join(&self.name)
     }
+    /// One worktree's registration. An empty name would be all of them, so
+    /// it gets a path that never exists instead.
     pub fn admin_dir(&self, admin: &str) -> PathBuf {
+        if admin.is_empty() {
+            return self.common_dir.join("worktrees").join(".no-registration");
+        }
         self.common_dir.join("worktrees").join(admin)
     }
     pub fn clone_admin(&self, name: &str) -> PathBuf {

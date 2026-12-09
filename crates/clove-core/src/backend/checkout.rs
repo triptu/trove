@@ -1,0 +1,394 @@
+//! macOS: the repo's main checkout is the golden worktree. A clone is a
+//! `clonefile(2)` copy of every top-level entry of the main checkout but
+//! `.git`, so dependencies, build output and ignored files come along at no
+//! disk cost, and the clone is a plain folder: a regular git worktree that git,
+//! editors and other tools can create, inspect and remove as usual.
+//!
+//! Trash entries and checkpoints are copies of the clone's folder kept under
+//! `<clone root>/.trove`, on the clones' own volume, since `clonefile` and
+//! `rename` can't cross volumes.
+
+use super::Store;
+use crate::layout::Layout;
+use crate::util::clonefile;
+use anyhow::{Context, Result, bail};
+use std::path::{Path, PathBuf};
+
+pub(super) static CHECKOUT: Checkout = Checkout;
+
+/// The spare's HEAD commit and index, in its state folder; a claimed clone's
+/// in its own.
+pub(crate) const SPARE_HEAD: &str = "HEAD";
+pub(crate) const SPARE_INDEX: &str = "index";
+
+pub(super) struct Checkout;
+
+/// Holds trash entries and checkpoints, next to the clones.
+pub(crate) fn store_dir(l: &Layout) -> PathBuf {
+    l.clone_root().join(".trove")
+}
+
+fn trash_tree(l: &Layout, id: &str) -> PathBuf {
+    store_dir(l).join("trash").join(id)
+}
+
+fn checkpoint_tree(l: &Layout, name: &str, id: &str) -> PathBuf {
+    store_dir(l).join("checkpoints").join(name).join(id)
+}
+
+fn checkpoints_of(l: &Layout, name: &str) -> PathBuf {
+    store_dir(l).join("checkpoints").join(name)
+}
+
+fn trash_checkpoints(l: &Layout, id: &str) -> PathBuf {
+    store_dir(l).join("trash-checkpoints").join(id)
+}
+
+fn aside(l: &Layout, name: &str) -> PathBuf {
+    store_dir(l).join("rewinding").join(name)
+}
+
+/// Copies the main checkout `src` into a new folder `dst`: one `clonefile`
+/// per top-level entry, which clones a whole directory tree in the kernel.
+/// `.git` stays behind (the clone gets its own `.git` file), and so does
+/// the clone root when it lies inside the checkout: a tree can't be cloned
+/// into itself, and clones don't hold other clones. (APFS serializes the
+/// work, so cloning entries side by side gains nothing.)
+pub(crate) fn clone_checkout(src: &Path, dst: &Path, clone_root: &Path) -> Result<()> {
+    if dst.exists() {
+        if std::fs::read_dir(dst)?.next().is_some() {
+            bail!("{} exists and is not empty", dst.display());
+        }
+    } else {
+        std::fs::create_dir_all(dst).with_context(|| format!("create {}", dst.display()))?;
+    }
+    let canon = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+    let skip = canon(clone_root);
+    clone_entries(&canon(src), dst, &skip, true)
+}
+
+fn clone_entries(src: &Path, dst: &Path, skip: &Path, top: bool) -> Result<()> {
+    for e in std::fs::read_dir(src).with_context(|| format!("read {}", src.display()))? {
+        let e = e?;
+        let (from, to) = (e.path(), dst.join(e.file_name()));
+        if (top && e.file_name() == ".git") || from == skip {
+            continue;
+        }
+        if skip.starts_with(&from) && e.file_type()?.is_dir() {
+            std::fs::create_dir(&to)?;
+            clone_entries(&from, &to, skip, false)?;
+        } else {
+            clonefile(&from, &to)?;
+        }
+    }
+    Ok(())
+}
+
+/// A copy of the folder `src`, `.git` file included, at `dst`.
+fn clone_tree(src: &Path, dst: &Path) -> Result<()> {
+    if let Some(p) = dst.parent() {
+        std::fs::create_dir_all(p)?;
+    }
+    clonefile(src, dst)
+}
+
+/// Deletes a clone-sized tree without waiting: renames it into
+/// `.trove/deleting` and leaves the unlinking (a minute for a big
+/// node_modules) to a detached `rm`. The space comes back as it runs.
+fn delete_soon(l: &Layout, p: &Path) -> Result<()> {
+    if !p.exists() {
+        return Ok(());
+    }
+    let bin = store_dir(l).join("deleting");
+    std::fs::create_dir_all(&bin)?;
+    let id = format!("{}-{}", std::process::id(), crate::util::now_unix());
+    let mut to = bin.join(&id);
+    let mut n = 0;
+    while to.exists() {
+        n += 1;
+        to = bin.join(format!("{id}-{n}"));
+    }
+    if std::fs::rename(p, &to).is_err() {
+        return remove_tree(p);
+    }
+    use std::os::unix::process::CommandExt;
+    let spawned = std::process::Command::new("/bin/rm")
+        .arg("-rf")
+        .arg(&to)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .process_group(0)
+        .spawn();
+    if spawned.is_err() {
+        return remove_tree(&to);
+    }
+    Ok(())
+}
+
+fn remove_tree(p: &Path) -> Result<()> {
+    match std::fs::remove_dir_all(p) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            Err(e).with_context(|| format!("remove {}", p.display()))
+        }
+        _ => Ok(()),
+    }
+}
+
+fn rename(from: &Path, to: &Path) -> Result<()> {
+    if let Some(p) = to.parent() {
+        std::fs::create_dir_all(p)?;
+    }
+    std::fs::rename(from, to).with_context(|| format!("move {} to {}", from.display(), to.display()))
+}
+
+impl Store for Checkout {
+    /// The folder holding the main checkout, so `<this>/<repo>` is the main checkout.
+    fn golden_mount(&self, l: &Layout) -> PathBuf {
+        l.source
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| l.source.clone())
+    }
+
+    fn golden_reset(&self, _l: &Layout) -> Result<()> {
+        Ok(())
+    }
+
+    fn golden_create(&self, _l: &Layout, _g: u32) -> Result<()> {
+        Ok(())
+    }
+
+    fn golden_derive(&self, _l: &Layout, _from: u32, _to: u32) -> Result<()> {
+        Ok(())
+    }
+
+    fn golden_attach(&self, _l: &Layout, _g: u32) -> Result<()> {
+        Ok(())
+    }
+
+    fn golden_seal(&self, _l: &Layout, _g: u32) -> Result<()> {
+        Ok(())
+    }
+
+    fn golden_abort(&self, _l: &Layout) {}
+
+    fn golden_stuck(&self, _l: &Layout) -> bool {
+        false
+    }
+
+    fn golden_drop(&self, _l: &Layout, _g: u32) -> Result<()> {
+        Ok(())
+    }
+
+    fn golden_bytes(&self, _l: &Layout, _g: u32) -> u64 {
+        0
+    }
+
+    fn clone_create(&self, l: &Layout, _g: u32, _name: &str, mount: &Path) -> Result<()> {
+        clone_checkout(&l.source, mount, &l.clone_root())
+    }
+
+    fn clone_attach(&self, _l: &Layout, _name: &str, mount: &Path) -> Result<()> {
+        if !mount.is_dir() {
+            bail!("{} is gone", mount.display());
+        }
+        Ok(())
+    }
+
+    fn clone_detach(&self, _l: &Layout, _name: &str, _mount: &Path, _force: bool) -> Result<()> {
+        Ok(())
+    }
+
+    fn clone_delete(&self, l: &Layout, _name: &str, mount: &Path) -> Result<()> {
+        delete_soon(l, mount)
+    }
+
+    fn clone_attached(&self, _l: &Layout, _name: &str, mount: &Path) -> bool {
+        mount.is_dir()
+    }
+
+    fn clone_trash(&self, l: &Layout, mount: &Path, id: &str) -> Result<()> {
+        rename(mount, &trash_tree(l, id))
+    }
+
+    fn clone_untrash(&self, l: &Layout, id: &str, mount: &Path) -> Result<()> {
+        if mount.is_dir() {
+            std::fs::remove_dir(mount).with_context(|| format!("{} is not empty", mount.display()))?;
+        }
+        rename(&trash_tree(l, id), mount)
+    }
+
+    fn checkpoints_trash(&self, l: &Layout, name: &str, id: &str) -> Result<()> {
+        let from = checkpoints_of(l, name);
+        if from.is_dir() {
+            rename(&from, &trash_checkpoints(l, id))?;
+        }
+        Ok(())
+    }
+
+    fn checkpoints_untrash(&self, l: &Layout, id: &str, name: &str) -> Result<()> {
+        let from = trash_checkpoints(l, id);
+        if from.is_dir() {
+            rename(&from, &checkpoints_of(l, name))?;
+        }
+        Ok(())
+    }
+
+    fn trash_holds(&self, l: &Layout, id: &str) -> bool {
+        trash_tree(l, id).exists()
+    }
+
+    fn trash_delete(&self, l: &Layout, id: &str) -> Result<()> {
+        delete_soon(l, &trash_tree(l, id))?;
+        delete_soon(l, &trash_checkpoints(l, id))
+    }
+
+    fn trash_bytes(&self, l: &Layout, id: &str) -> u64 {
+        private_tree_bytes(&trash_tree(l, id))
+    }
+
+    fn clone_bytes(&self, _l: &Layout, _name: &str, mount: &Path) -> (u64, u64) {
+        (0, private_tree_bytes(mount))
+    }
+
+    fn checkpoint_create(&self, l: &Layout, name: &str, mount: &Path, id: &str) -> Result<()> {
+        let to = checkpoint_tree(l, name, id);
+        remove_tree(&to)?;
+        clone_tree(mount, &to)
+    }
+
+    fn checkpoint_restore(&self, l: &Layout, name: &str, mount: &Path, id: &str, _force: bool) -> Result<()> {
+        let saved = checkpoint_tree(l, name, id);
+        if !saved.is_dir() {
+            bail!("checkpoint {id} has no copy at {}", saved.display());
+        }
+        let aside = aside(l, name);
+        delete_soon(l, &aside)?;
+        rename(mount, &aside)?;
+        if let Err(e) = clone_tree(&saved, mount) {
+            let _ = rename(&aside, mount);
+            return Err(e);
+        }
+        delete_soon(l, &aside)
+    }
+
+    fn rewind_interrupted(&self, l: &Layout, name: &str, mount: &Path) -> bool {
+        !mount.exists() && aside(l, name).is_dir()
+    }
+
+    fn rewind_undo(&self, l: &Layout, name: &str, mount: &Path) -> Result<()> {
+        rename(&aside(l, name), mount)
+    }
+
+    fn checkpoint_rename(&self, l: &Layout, name: &str, from: &str, to: &str) -> Result<()> {
+        let src = checkpoint_tree(l, name, from);
+        if src.exists() {
+            rename(&src, &checkpoint_tree(l, name, to))?;
+        }
+        Ok(())
+    }
+
+    fn checkpoints_follow(&self, l: &Layout, from: &str, to: &str) -> Result<()> {
+        let src = checkpoints_of(l, from);
+        if src.exists() {
+            rename(&src, &checkpoints_of(l, to))?;
+        }
+        Ok(())
+    }
+
+    fn checkpoint_delete(&self, l: &Layout, name: &str, id: &str) -> Result<()> {
+        delete_soon(l, &checkpoint_tree(l, name, id))
+    }
+
+    fn checkpoint_bytes(&self, l: &Layout, name: &str, id: &str) -> u64 {
+        private_tree_bytes(&checkpoint_tree(l, name, id))
+    }
+
+    fn clone_fork(
+        &self,
+        _l: &Layout,
+        _from: &str,
+        from_mount: &Path,
+        _to: &str,
+        to_mount: &Path,
+    ) -> Result<()> {
+        if to_mount.is_dir() {
+            std::fs::remove_dir(to_mount).with_context(|| format!("{} is not empty", to_mount.display()))?;
+        }
+        clone_tree(from_mount, to_mount)
+    }
+
+    /// Cheap, under the repo lock: the copy itself is made by `spare_attach`,
+    /// outside it, since a big checkout takes many seconds to clone.
+    fn spare_create(&self, l: &Layout, _g: u32) -> Result<bool> {
+        std::fs::create_dir_all(l.spare_dir())?;
+        Ok(true)
+    }
+
+    /// Clones the main checkout into the spare's folder, with the HEAD and
+    /// index that go with it, read just before.
+    fn spare_attach(&self, l: &Layout) -> Result<()> {
+        let (dir, mount) = (l.spare_dir(), l.spare_mount());
+        let head = crate::git::head_commit(&l.source)?;
+        let staged = dir.join("index.new");
+        std::fs::copy(l.source.join(".git/index"), &staged).context("snapshot the main checkout's index")?;
+        delete_soon(l, &mount)?;
+        clone_checkout(&l.source, &mount, &l.clone_root())?;
+        let hash_len = match crate::git::out(&l.source, &["rev-parse", "--show-object-format"]).as_deref() {
+            Ok("sha256") => 32,
+            _ => 20,
+        };
+        if crate::index_stat::move_index(&l.source, &staged, &mount, &dir.join(SPARE_INDEX), hash_len)
+            .is_err()
+        {
+            std::fs::rename(&staged, dir.join(SPARE_INDEX))?;
+        }
+        let _ = std::fs::remove_file(&staged);
+        std::fs::write(dir.join(SPARE_HEAD), format!("{head}\n"))?;
+        Ok(())
+    }
+
+    fn spare_attached(&self, l: &Layout) -> bool {
+        l.spare_mount().is_dir() && l.spare_dir().join(SPARE_HEAD).is_file()
+    }
+
+    /// Moves the spare's folder into place and its HEAD and index into the
+    /// clone's state folder, where `new` expects them.
+    fn spare_claim(&self, l: &Layout, name: &str, mount: &Path) -> Result<()> {
+        let dir = l.spare_dir();
+        if mount.is_dir() {
+            std::fs::remove_dir(mount).with_context(|| format!("{} is not empty", mount.display()))?;
+        }
+        rename(&l.spare_mount(), mount)?;
+        for f in [SPARE_HEAD, SPARE_INDEX] {
+            if let Err(e) = rename(&dir.join(f), &l.clone_dir(name).join(f)) {
+                let _ = rename(mount, &l.spare_mount());
+                return Err(e);
+            }
+        }
+        Ok(())
+    }
+
+    fn spare_discard(&self, l: &Layout) -> Result<()> {
+        for f in [SPARE_HEAD, SPARE_INDEX] {
+            let _ = std::fs::remove_file(l.spare_dir().join(f));
+        }
+        delete_soon(l, &l.spare_mount())
+    }
+
+    fn unmount_volume(&self, _l: &Layout, _force: bool) -> Result<bool> {
+        Ok(false)
+    }
+
+    fn deinit(&self, l: &Layout) -> Result<()> {
+        remove_tree(&store_dir(l))
+    }
+}
+
+/// What deleting a clone-sized tree would free. Not measured: a tree is
+/// hundreds of thousands of files, and `new`, `rm` and `ls` ask for it inline.
+/// Almost all of it is shared with the main checkout anyway.
+fn private_tree_bytes(_p: &Path) -> u64 {
+    0
+}

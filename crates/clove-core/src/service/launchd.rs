@@ -6,9 +6,9 @@ use anyhow::{Context, Result};
 use std::path::PathBuf;
 use std::process::Command;
 
-const MOUNT: &str = "dev.clove.mount";
-const REFRESH: &str = "dev.clove.refresh";
-const PRS: &str = "dev.clove.prs";
+const MOUNT: &str = "dev.trove.mount";
+const REFRESH: &str = "dev.trove.refresh";
+const PRS: &str = "dev.trove.prs";
 
 fn plist_path(label: &str) -> PathBuf {
     home().join("Library/LaunchAgents").join(format!("{label}.plist"))
@@ -104,7 +104,11 @@ pub fn install(every: u64) -> Result<Vec<PathBuf>> {
         ),
     )?;
     let mut written = vec![];
-    for (label, body) in [(MOUNT, mount), (REFRESH, refresh), (PRS, prs)] {
+    // trove leaves PR watching to the tools that open the PRs (T3, agents).
+    let _ = prs;
+    launchctl(&["bootout", &format!("gui/{}/{PRS}", uid())]);
+    let _ = std::fs::remove_file(plist_path(PRS));
+    for (label, body) in [(MOUNT, mount), (REFRESH, refresh)] {
         let p = plist_path(label);
         std::fs::create_dir_all(p.parent().context("LaunchAgents")?)?;
         launchctl(&["bootout", &format!("gui/{}/{label}", uid())]);

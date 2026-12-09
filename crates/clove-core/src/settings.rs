@@ -620,6 +620,7 @@ warm = \"pnpm install\"
         let cfg = Config {
             base: "origin/trunk".into(),
             clone_root: "/c".into(),
+            golden: crate::config::Golden::Image,
             image_size: "300G".into(),
             fetch: true,
             fetch_interval: 300,

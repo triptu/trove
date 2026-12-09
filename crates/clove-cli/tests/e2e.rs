@@ -206,7 +206,7 @@ impl World {
             "[user]\n\tname = e2e\n\temail = e2e@example.com\n[init]\n\tdefaultBranch = main\n",
         )
         .map_err(|e| e.to_string())?;
-        let exe = PathBuf::from(env!("CARGO_BIN_EXE_clove"));
+        let exe = PathBuf::from(env!("CARGO_BIN_EXE_trove"));
         std::os::unix::fs::symlink(&exe, bin.join("clove")).map_err(|e| e.to_string())?;
         let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap_or_default());
         let mut env: BTreeMap<String, String> = ["USER", "LOGNAME", "LANG", "TMPDIR"]

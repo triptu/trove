@@ -8,6 +8,8 @@
 
 #[cfg(target_os = "linux")]
 pub(crate) mod btrfs;
+#[cfg(target_os = "macos")]
+pub(crate) mod checkout;
 #[cfg(test)]
 pub(crate) mod dir;
 #[cfg(target_os = "macos")]
@@ -46,9 +48,20 @@ pub enum Backend {
     Sparse,
     /// One btrfs image per repo; clones are subvolume snapshots (Linux).
     Btrfs,
+    /// No image: the main checkout is the golden worktree and each clone is a
+    /// `clonefile(2)` copy of it in a plain folder (macOS).
+    Checkout,
     /// Plain folders, copied; tests only (see `dir`).
     #[cfg(test)]
     Dir,
+}
+
+/// Tests run the operations on plain folders (`dir`), whatever the config says.
+pub(crate) fn test_store_chosen() -> bool {
+    #[cfg(test)]
+    return dir::chosen();
+    #[cfg(not(test))]
+    false
 }
 
 impl Backend {
@@ -73,11 +86,17 @@ impl Backend {
         }
     }
 
+    /// The golden worktree is the main checkout itself, not an image.
+    pub fn is_checkout(self) -> bool {
+        self == Self::Checkout
+    }
+
     pub fn file_name(self) -> &'static str {
         match self {
             Self::Asif => "image.asif",
             Self::Sparse => "image.sparseimage",
             Self::Btrfs => "pool.btrfs",
+            Self::Checkout => "checkout",
             #[cfg(test)]
             Self::Dir => "tree",
         }
@@ -92,6 +111,8 @@ impl Backend {
             Self::Sparse => Ok(&image::SPARSE),
             #[cfg(target_os = "linux")]
             Self::Btrfs => Ok(&btrfs::POOL),
+            #[cfg(target_os = "macos")]
+            Self::Checkout => Ok(&checkout::CHECKOUT),
             #[cfg(test)]
             Self::Dir => Ok(&dir::DIR),
             #[allow(unreachable_patterns)]

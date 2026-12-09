@@ -14,10 +14,17 @@ pub const REPO_FILE: &str = ".clove.toml";
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct FileConfig {
+    /// Where trove keeps its state (records, logs). Read from the personal
+    /// config file only. Default: `~/.trove`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub state_dir: Option<String>,
     /// Ref new clones branch from, e.g. `origin/main`. Default: the remote's HEAD.
     pub base: Option<String>,
     /// Where clone volumes mount. `{repo}`, `{repo_parent}` and `~` expand.
     pub clone_root: Option<String>,
+    /// What clones copy: `checkout`, the main checkout as it is (macOS), or
+    /// `image`, a separate golden disk image.
+    pub golden: Option<Golden>,
     /// Maximum size of each image. Sparse, so only used blocks cost disk.
     pub image_size: Option<String>,
     /// Fetch the base ref before creating a clone.
@@ -195,6 +202,16 @@ pub const FIELDS: &[Field] = &[
         "where clones mount; {repo}, {repo_parent} and ~ expand",
     ),
     field(
+        "golden",
+        "golden",
+        "clones",
+        Kind::Choice {
+            options: &["checkout", "image"],
+        },
+        Resolved,
+        "what clones copy: the main checkout itself (macOS), or a separate golden disk image",
+    ),
+    field(
         "image_size",
         "image size",
         "clones",
@@ -345,7 +362,7 @@ pub const FIELDS: &[Field] = &[
 ];
 
 /// [`FileConfig`] keys edited in the file only (lists of tables).
-pub const FILE_ONLY: &[&str] = &["step", "add_step"];
+pub const FILE_ONLY: &[&str] = &["step", "add_step", "state_dir"];
 
 /// One key of a `[[step]]` or `[[add_step]]` table.
 #[derive(Debug, Clone, Copy)]
@@ -508,7 +525,27 @@ pub fn parse_duration(s: &str) -> Result<u64> {
     Ok(n * mult)
 }
 
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Golden {
+    /// The main checkout is the golden worktree; clones are `clonefile` copies of it.
+    Checkout,
+    /// A golden disk image (btrfs pool on Linux), built and refreshed apart.
+    Image,
+}
+
+impl Golden {
+    /// The main checkout on macOS, where folders clone in one syscall; an image elsewhere.
+    pub fn platform_default() -> Self {
+        if cfg!(target_os = "macos") {
+            Self::Checkout
+        } else {
+            Self::Image
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Exec {
     #[default]
@@ -696,6 +733,7 @@ fn is_true(b: &bool) -> bool {
 pub struct Config {
     pub base: String,
     pub clone_root: PathBuf,
+    pub golden: Golden,
     pub image_size: String,
     pub fetch: bool,
     pub fetch_interval: u64,
@@ -728,7 +766,7 @@ pub fn user_config_path() -> PathBuf {
             let base = std::env::var_os("XDG_CONFIG_HOME")
                 .map(PathBuf::from)
                 .unwrap_or_else(|| home().join(".config"));
-            base.join("clove/config.toml")
+            base.join("trove/config.toml")
         })
 }
 
@@ -858,6 +896,7 @@ impl Config {
         Ok(Self {
             base: pick(&layers, |l| l.base.clone()).unwrap_or_else(default_base),
             clone_root,
+            golden: pick(&layers, |l| l.golden).unwrap_or_else(Golden::platform_default),
             image_size: pick(&layers, |l| l.image_size.clone()).unwrap_or_else(|| "300G".into()),
             fetch: pick(&layers, |l| l.fetch).unwrap_or(true),
             fetch_interval: pick(&layers, |l| l.fetch_interval).unwrap_or(300),
@@ -1177,6 +1216,8 @@ mod schema_tests {
     #[test]
     fn every_file_key_has_a_descriptor() {
         let full = FileConfig {
+            state_dir: Some("s".into()),
+            golden: Some(Golden::Checkout),
             base: Some("b".into()),
             clone_root: Some("r".into()),
             image_size: Some("1G".into()),

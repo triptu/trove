@@ -74,6 +74,12 @@ impl Clove {
                 self.name
             );
         }
+        if self.config.golden == crate::config::Golden::Checkout
+            && cfg!(target_os = "macos")
+            && !backend::test_store_chosen()
+        {
+            return self.init_checkout(held, r);
+        }
         held.plan(&self.planned_steps(&["create image", "mount"]));
         let backend = Backend::detect()?;
         let store = backend.store()?;
@@ -212,6 +218,9 @@ impl Clove {
                 ..meta.clone()
             });
         }
+        if record.backend.is_checkout() {
+            return self.refresh_checkout(held, opts, prev, r);
+        }
         let cancel = &held.cancel;
         held.plan(&self.planned_steps(&["clone golden", "mount"]));
         let cur = self
@@ -277,6 +286,127 @@ impl Clove {
                 Err(self.cancel_message(e, Some(cur)))
             }
         }
+    }
+
+    /// `init` with the main checkout as the golden worktree: nothing to build
+    /// apart, only the warm steps run in the main checkout.
+    fn init_checkout(&self, held: &Held, r: &dyn Reporter) -> Result<GoldenMeta> {
+        let mut planned: Vec<String> = self.planned_steps(&[]);
+        planned.retain(|s| s != "checkout" && s != "copy files" && s != "unmount");
+        held.plan(&planned);
+        let mut timings = vec![];
+        let generation = 1;
+        let _ = std::fs::remove_dir_all(self.golden_dir());
+        std::fs::create_dir_all(self.golden_gen_dir(generation))?;
+        self.save_record(&RepoRecord {
+            root: self.root.clone(),
+            name: self.name.clone(),
+            backend: Backend::Checkout,
+            golden_admin: String::new(),
+            created_at: now_unix(),
+        })?;
+        self.fetch_base(r, &mut timings, &self.config.base, Some(self.config.fetch))?;
+        let meta = self
+            .warm_and_snapshot(r, &mut timings, generation, &self.root, None, &held.cancel)
+            .inspect_err(|e| self.after_cancel(e, held))
+            .map_err(|e| self.cancel_message(e, None))?;
+        self.set_current_generation(generation)?;
+        self.clear_cancelled();
+        Ok(GoldenMeta { timings, ..meta })
+    }
+
+    /// `refresh` with the main checkout as the golden worktree: fast-forwards
+    /// it to the base when that is safe, then reruns the warm steps whose
+    /// inputs changed. Clones made meanwhile copy it as it is at that moment.
+    fn refresh_checkout(
+        &self,
+        held: &Held,
+        opts: &RefreshOptions,
+        prev: Option<GoldenMeta>,
+        r: &dyn Reporter,
+    ) -> Result<GoldenMeta> {
+        let mut planned: Vec<String> = self.planned_steps(&[]);
+        planned.retain(|s| s != "copy files" && s != "unmount");
+        held.plan(&planned);
+        let cur = self
+            .current_generation()?
+            .context("golden record missing; run `trove init`")?;
+        let next = cur + 1;
+        let next_dir = self.golden_gen_dir(next);
+        let _ = std::fs::remove_dir_all(&next_dir);
+        std::fs::create_dir_all(&next_dir)?;
+        let mut timings = vec![];
+        let result = (|| -> Result<GoldenMeta> {
+            self.fetch_base(r, &mut timings, &self.config.base, Some(self.config.fetch))?;
+            held.cancel.check()?;
+            timed(r, &mut timings, "checkout", || self.advance_main_checkout(r))?;
+            let prev = if opts.full { None } else { prev.as_ref() };
+            self.warm_and_snapshot(r, &mut timings, next, &self.root, prev, &held.cancel)
+        })();
+        match result {
+            Ok(meta) => {
+                {
+                    let _lock = self.lock()?;
+                    self.set_current_generation(next)?;
+                }
+                self.prune_generations(self.store()?, next);
+                self.clear_cancelled();
+                Ok(GoldenMeta { timings, ..meta })
+            }
+            Err(e) => {
+                let _ = std::fs::remove_dir_all(&next_dir);
+                self.after_cancel(&e, held);
+                Err(self.cancel_message(e, Some(cur)))
+            }
+        }
+    }
+
+    /// Fast-forwards the main checkout to the base when it is on the base's
+    /// branch with no changes to tracked files and no merge or rebase going on.
+    /// Otherwise leaves it as it is and says why: someone is working there.
+    fn advance_main_checkout(&self, r: &dyn Reporter) -> Result<()> {
+        let base = &self.config.base;
+        let target = git::commit_of(&self.root, base).with_context(|| format!("{base} not found"))?;
+        let head = git::head_commit(&self.root)?;
+        if head == target {
+            return Ok(());
+        }
+        let short = base.rsplit_once('/').map_or(base.as_str(), |(_, b)| b);
+        let branch = git::current_branch(&self.root);
+        let keep = |why: String| {
+            r.event(Event::Info {
+                message: format!("main checkout left as is: {why}; clones still check out their own branch"),
+            });
+            Ok(())
+        };
+        if branch.as_deref() != Some(short) {
+            return keep(format!(
+                "it is on {}, not {short}",
+                branch.as_deref().unwrap_or("a detached HEAD")
+            ));
+        }
+        if [
+            "MERGE_HEAD",
+            "rebase-merge",
+            "rebase-apply",
+            "CHERRY_PICK_HEAD",
+            "REVERT_HEAD",
+        ]
+        .iter()
+        .any(|f| self.common_dir.join(f).exists())
+        {
+            return keep("a merge or rebase is in progress".into());
+        }
+        if !git::ok(&self.root, &["merge-base", "--is-ancestor", "HEAD", base]) {
+            return keep(format!("{short} has commits {base} lacks"));
+        }
+        if !git::out(&self.root, &["status", "--porcelain", "--untracked-files=no"])?
+            .trim()
+            .is_empty()
+        {
+            return keep("it has uncommitted changes".into());
+        }
+        git::run_ok(&self.root, &["merge", "--ff-only", "--quiet", base])
     }
 
     /// The steps a build runs, in order, after its image steps (`first`).
@@ -368,7 +498,9 @@ impl Clove {
             env.insert("GIT_CONFIG_KEY_0".into(), "core.fsmonitor".into());
             env.insert("GIT_CONFIG_VALUE_0".into(), "false".into());
         }
-        let copied = self.resolve_copy();
+        let checkout = self.require_record()?.backend.is_checkout();
+        // Clones of the main checkout carry its ignored files already.
+        let copied = if checkout { vec![] } else { self.resolve_copy() };
         if !copied.is_empty() {
             timed(r, timings, "copy files", || {
                 self.copy_into(wt, &copied).map(|_| ())
@@ -434,15 +566,20 @@ impl Clove {
             Ok(())
         })?;
         let dirty = git::is_dirty(wt)?;
-        if dirty {
+        if dirty && !checkout {
             r.event(Event::Warn {
                 message: "warm steps modified tracked files in the golden image; clones will start with those changes".into(),
             });
         }
-        let record = self.require_record()?;
-        let admin = self.admin_dir(&record.golden_admin);
-        for f in ["HEAD", "index"] {
-            std::fs::copy(admin.join(f), gen_dir.join(f)).with_context(|| format!("snapshot golden {f}"))?;
+        // A checkout-backed clone reads HEAD and index from the main checkout
+        // when it is made (see `new_clone`).
+        if !checkout {
+            let record = self.require_record()?;
+            let admin = self.admin_dir(&record.golden_admin);
+            for f in ["HEAD", "index"] {
+                std::fs::copy(admin.join(f), gen_dir.join(f))
+                    .with_context(|| format!("snapshot golden {f}"))?;
+            }
         }
         let meta = GoldenMeta {
             generation,
@@ -539,7 +676,11 @@ impl Clove {
                 bail!("a spare clone is being made; try again in a few seconds");
             }
             store.golden_reset(&self.layout())?;
-            if let Some(rec) = self.record()? {
+            // A checkout-backed repo has no golden registration: its name is
+            // empty, and `admin_dir("")` is every worktree's registration.
+            if let Some(rec) = self.record()?
+                && !rec.golden_admin.is_empty()
+            {
                 let _ = std::fs::remove_dir_all(self.admin_dir(&rec.golden_admin));
             }
             store.deinit(&self.layout())?;

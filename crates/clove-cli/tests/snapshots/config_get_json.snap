@@ -1,5 +1,6 @@
 ---
 source: crates/clove-cli/tests/cli.rs
+assertion_line: 353
 ---
 $ clove config get --json
 exit: 0
@@ -38,6 +39,27 @@ exit: 0
     ],
     "effective": "[TMP]/app/clones",
     "source": null
+  },
+  {
+    "key": "golden",
+    "label": "golden",
+    "section": "clones",
+    "kind": {
+      "type": "choice",
+      "options": [
+        "checkout",
+        "image"
+      ]
+    },
+    "help": "what clones copy: the main checkout itself (macOS), or a separate golden disk image",
+    "default": "resolved",
+    "layers": [
+      null,
+      "image",
+      null
+    ],
+    "effective": "image",
+    "source": "team"
   },
   {
     "key": "image_size",

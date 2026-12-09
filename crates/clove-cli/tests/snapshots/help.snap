@@ -1,12 +1,13 @@
 ---
 source: crates/clove-cli/tests/cli.rs
+assertion_line: 469
 ---
 $ clove --help
 exit: 0
 --- stdout
 Copy-on-write git worktrees with dependencies already installed
 
-Usage: clove [OPTIONS] [COMMAND]
+Usage: trove [OPTIONS] [COMMAND]
 
 Commands:
   init         Build the golden image: checkout of the base branch, warmed. Shows what it will do
@@ -140,7 +141,7 @@ exit: 0
 Build the golden image: checkout of the base branch, warmed. Shows what it will do and asks first in
 a terminal
 
-Usage: clove init [OPTIONS]
+Usage: trove init [OPTIONS]
 
 Options:
   -C <DIR>       Run as if started in <DIR>
@@ -154,7 +155,7 @@ exit: 0
 --- stdout
 Create a clone on a branch (new, local, or from origin)
 
-Usage: clove new [OPTIONS] [BRANCH]
+Usage: trove new [OPTIONS] [BRANCH]
 
 Arguments:
   [BRANCH]  Branch to check out. Created from --base if it does not exist. `pr:123` checks out a
@@ -180,7 +181,7 @@ exit: 0
 --- stdout
 List clones, then the repo's other git worktrees (ones clove didn't make)
 
-Usage: clove list [OPTIONS]
+Usage: trove list [OPTIONS]
 
 Options:
   -C <DIR>             Run as if started in <DIR>
@@ -199,7 +200,7 @@ exit: 0
 Turn a plain git worktree into a clone on the same branch. Uncommitted changes move with it; the
 worktree is removed (`git worktree remove`) once the clone exists. A locked one is refused
 
-Usage: clove adopt [OPTIONS] <WORKTREE>
+Usage: trove adopt [OPTIONS] <WORKTREE>
 
 Arguments:
   <WORKTREE>  Path, folder name or branch of the worktree
@@ -222,7 +223,7 @@ name) goes with `git worktree remove`; with uncommitted changes only when --forc
 Locked ones and commits on no branch always stay. The branch goes too unless --keep-branch; one
 holding unpushed commits the base lacks stays, with a warning
 
-Usage: clove remove [OPTIONS] [CLONES]...
+Usage: trove remove [OPTIONS] [CLONES]...
 
 Arguments:
   [CLONES]...  
@@ -257,7 +258,7 @@ delete its branch, and delete the remote branch if it still points at the clone'
 or closed PR is left as is; with no PR it does the rest. Refuses uncommitted changes unless --force.
 Asks first, unless -y
 
-Usage: clove close [OPTIONS] <CLONE>
+Usage: trove close [OPTIONS] <CLONE>
 
 Arguments:
   <CLONE>  
@@ -279,7 +280,7 @@ Bring a removed clone back from the trash at its path, files as they were (uncom
 ones too) with its checkpoints, registered with git again, its branch recreated if it was deleted.
 Refuses when the name is taken
 
-Usage: clove restore [OPTIONS] <CLONE>
+Usage: trove restore [OPTIONS] <CLONE>
 
 Arguments:
   <CLONE>  Clone name (its newest entry), branch or trash entry id
@@ -297,8 +298,8 @@ exit: 0
 Removed clones that `clove restore` can bring back: name, age, the disk each holds, and how it went.
 `clove trash empty` deletes them
 
-Usage: clove trash [OPTIONS]
-       clove trash <COMMAND>
+Usage: trove trash [OPTIONS]
+       trove trash <COMMAND>
 
 Commands:
   empty  Delete removed clones for good: these entries (names or ids), else every one, or those
@@ -317,7 +318,7 @@ exit: 0
 Delete removed clones for good: these entries (names or ids), else every one, or those older than
 --older-than
 
-Usage: clove trash empty [OPTIONS] [ENTRIES]...
+Usage: trove trash empty [OPTIONS] [ENTRIES]...
 
 Arguments:
   [ENTRIES]...  
@@ -336,7 +337,7 @@ Rename a clone: its folder, mount point and git registration move to the new nam
 follows when it was named after the clone and never pushed. Refuses while processes use the clone
 (they would lose their working directory), unless --force
 
-Usage: clove rename [OPTIONS] <CLONE> <NEW_NAME>
+Usage: trove rename [OPTIONS] <CLONE> <NEW_NAME>
 
 Arguments:
   <CLONE>     
@@ -388,7 +389,7 @@ exit: 0
 The repo's groups with their clones, then groups worth making: ungrouped clones whose branches share
 a word (`feat/billing-retry`, `fix/billing-rounding`), with the command that files them
 
-Usage: clove groups [OPTIONS]
+Usage: trove groups [OPTIONS]
 
 Options:
   -C <DIR>       Run as if started in <DIR>
@@ -401,7 +402,7 @@ exit: 0
 --- stdout
 Change directory to a clone (needs shell integration). No argument: the main checkout
 
-Usage: clove cd [OPTIONS] [CLONE]
+Usage: trove cd [OPTIONS] [CLONE]
 
 Arguments:
   [CLONE]  
@@ -417,7 +418,7 @@ exit: 0
 --- stdout
 Print a clone's worktree path, mounting it if needed
 
-Usage: clove path [OPTIONS] <CLONE>
+Usage: trove path [OPTIONS] <CLONE>
 
 Arguments:
   <CLONE>  
@@ -434,7 +435,7 @@ exit: 0
 Print the environment clove's commands get in a clone (CLOVE_CLONE, CLOVE_PORT_OFFSET, ...) as
 `export` lines: `eval "$(clove env)"`
 
-Usage: clove env [OPTIONS] [CLONE]
+Usage: trove env [OPTIONS] [CLONE]
 
 Arguments:
   [CLONE]  Default: the clone the current directory is in
@@ -451,7 +452,7 @@ exit: 0
 A clone's changes against its base: committed, staged, unstaged and untracked. Pages the patch in a
 terminal; `--stat` counts per file
 
-Usage: clove diff [OPTIONS] [CLONE]
+Usage: trove diff [OPTIONS] [CLONE]
 
 Arguments:
   [CLONE]  The clone (default: the one you are in)
@@ -469,7 +470,7 @@ exit: 0
 --- stdout
 Run a command inside a clone, in its dev environment (direnv/mise)
 
-Usage: clove run [OPTIONS] <CLONE> -- <COMMAND>...
+Usage: trove run [OPTIONS] <CLONE> -- <COMMAND>...
 
 Arguments:
   <CLONE>       
@@ -486,7 +487,7 @@ exit: 0
 --- stdout
 Update the golden image to the latest base. Existing clones are untouched
 
-Usage: clove refresh [OPTIONS]
+Usage: trove refresh [OPTIONS]
 
 Options:
       --all-repos  Every repo clove knows about (used by the service)
@@ -507,7 +508,7 @@ exit: 0
 --- stdout
 Re-sync a clone after its branch moved: copy local files, rerun changed setup steps
 
-Usage: clove setup [OPTIONS] [CLONE]
+Usage: trove setup [OPTIONS] [CLONE]
 
 Arguments:
   [CLONE]  Clone (default: the one you are in)
@@ -525,7 +526,7 @@ exit: 0
 Bring clones up to the latest base: fetch it, rebase onto it (or merge), then rerun the setup steps
 whose inputs changed. Stops on conflicts with the files listed; --continue or --abort after
 
-Usage: clove update [OPTIONS] [CLONES]...
+Usage: trove update [OPTIONS] [CLONES]...
 
 Arguments:
   [CLONES]...  Clones (default: the one you are in)
@@ -551,7 +552,7 @@ exit: 0
 Freeze a clone as it is now (files, ignored ones too, index, HEAD) in about a second. `clove rewind`
 puts it back
 
-Usage: clove checkpoint [OPTIONS] <CLONE> [LABEL]
+Usage: trove checkpoint [OPTIONS] <CLONE> [LABEL]
 
 Arguments:
   <CLONE>  Clone (`.` for the one you are in)
@@ -569,7 +570,7 @@ exit: 0
 --- stdout
 List a clone's checkpoints: name, age, and the disk only each one holds
 
-Usage: clove checkpoints [OPTIONS] [CLONE]
+Usage: trove checkpoints [OPTIONS] [CLONE]
 
 Arguments:
   [CLONE]  Clone (default: the one you are in)
@@ -586,7 +587,7 @@ exit: 0
 Put a clone back to a checkpoint: files, index, HEAD, and its branch. The state it replaces is kept
 as `before-rewind`
 
-Usage: clove rewind [OPTIONS] <CLONE> [LABEL]
+Usage: trove rewind [OPTIONS] <CLONE> [LABEL]
 
 Arguments:
   <CLONE>  Clone (`.` for the one you are in)
@@ -606,7 +607,7 @@ exit: 0
 New clones copied from another clone as it is now, uncommitted work included, each on its own branch
 (default <branch>-<suffix>: the name minus the source clone's name prefix)
 
-Usage: clove fork [OPTIONS] <CLONE> <NAMES>...
+Usage: trove fork [OPTIONS] <CLONE> <NAMES>...
 
 Arguments:
   <CLONE>     Clone to copy (`.` for the one you are in)
@@ -626,7 +627,7 @@ exit: 0
 Processes using clones: pid, program, the app they run under (a terminal, an editor, an agent in
 between), ports, age. --stop ends them; never clove itself or the shell running it
 
-Usage: clove ps [OPTIONS] [CLONES]...
+Usage: trove ps [OPTIONS] [CLONES]...
 
 Arguments:
   [CLONES]...  Clones (default: the one you are in; outside one, every clone)
@@ -649,7 +650,7 @@ PRs of clones (open, merged or closed) and what needs attention on the open ones
 review asking for changes or open threads, merge conflicts. Read from the PR watcher's cache; with
 the agent session linked to each clone
 
-Usage: clove prs [OPTIONS]
+Usage: trove prs [OPTIONS]
 
 Options:
       --all      Every repo clove manages (default: this one; outside a repo, all)
@@ -665,8 +666,8 @@ Coding-agent sessions (Claude Code and its subagents, Codex, pi, Antigravity) li
 ones that made a clone, ran in it, ran on its branch, or named it in tool calls. Read from the
 agents' own logs (the last 30 days, CLOVE_SESSIONS_DAYS); nothing leaves the machine
 
-Usage: clove sessions [OPTIONS] [CLONE]
-       clove sessions <COMMAND>
+Usage: trove sessions [OPTIONS] [CLONE]
+       trove sessions <COMMAND>
 
 Commands:
   show    Print a session's conversation: prompts, answers, tool calls and their results (clipped).
@@ -691,7 +692,7 @@ exit: 0
 Print a session's conversation: prompts, answers, tool calls and their results (clipped). Takes an
 id or a unique prefix of one
 
-Usage: clove sessions show [OPTIONS] <ID>
+Usage: trove sessions show [OPTIONS] <ID>
 
 Arguments:
   <ID>  
@@ -710,7 +711,7 @@ exit: 0
 Rejoin a session: its agent's resume command, in the folder it ran in (mounting the clone if
 needed). Refuses while it still runs
 
-Usage: clove sessions resume [OPTIONS] <ID>
+Usage: trove sessions resume [OPTIONS] <ID>
 
 Arguments:
   <ID>  
@@ -727,7 +728,7 @@ exit: 0
 --- stdout
 Golden image and clone summary for this repo
 
-Usage: clove status [OPTIONS]
+Usage: trove status [OPTIONS]
 
 Options:
   -C <DIR>       Run as if started in <DIR>
@@ -740,7 +741,7 @@ exit: 0
 --- stdout
 Mount clones (after a reboot). No argument: all of them
 
-Usage: clove mount [OPTIONS] [CLONES]...
+Usage: trove mount [OPTIONS] [CLONES]...
 
 Arguments:
   [CLONES]...  
@@ -757,7 +758,7 @@ exit: 0
 --- stdout
 Unmount clones without deleting them. No argument: all of them
 
-Usage: clove unmount [OPTIONS] [CLONES]...
+Usage: trove unmount [OPTIONS] [CLONES]...
 
 Arguments:
   [CLONES]...  
@@ -774,7 +775,7 @@ exit: 0
 --- stdout
 Check the machine and repo setup
 
-Usage: clove doctor [OPTIONS]
+Usage: trove doctor [OPTIONS]
 
 Options:
   -C <DIR>       Run as if started in <DIR>
@@ -788,7 +789,7 @@ exit: 0
 Remove clones whose pull request is merged (asks GitHub through `gh`), and plain git worktrees whose
 PR is merged and that are clean and unlocked. Lists them unless --apply, or you confirm the prompt
 
-Usage: clove prune [OPTIONS]
+Usage: trove prune [OPTIONS]
 
 Options:
       --apply    Remove them and their branches without asking
@@ -803,7 +804,7 @@ exit: 0
 Clones and worktrees clove removed: when, by what (rm, prune, auto-prune, Claude Code, OpenCode),
 why, and how to get the branch back. Codex and Pi use the regular clove commands
 
-Usage: clove log [OPTIONS]
+Usage: trove log [OPTIONS]
 
 Options:
   -C <DIR>             Run as if started in <DIR>
@@ -819,7 +820,7 @@ exit: 0
 How fast clones come: median and p90, where the time goes, which clones reran setup, golden image
 builds, and the recent creations
 
-Usage: clove stats [OPTIONS]
+Usage: trove stats [OPTIONS]
 
 Options:
   -C <DIR>             Run as if started in <DIR>
@@ -838,7 +839,7 @@ One row each for the golden image, each clone (its own bytes, what it shares wit
 its checkpoints), the spare, the trash, state and logs, with what removing each would free. --inside
 shows what a clone holds, by folder.
 
-Usage: clove du [OPTIONS]
+Usage: trove du [OPTIONS]
 
 Options:
       --all-repos
@@ -867,7 +868,7 @@ Setup steps to add, learned from the agent sessions that ran in this repo's clon
 and codegen agents ran by hand in 2 clones or more, each with its evidence and an `[[add_step]]` to
 paste. Reads the agents' logs on this machine; writes nothing unless --apply
 
-Usage: clove suggest [OPTIONS]
+Usage: trove suggest [OPTIONS]
 
 Options:
   -C <DIR>            Run as if started in <DIR>
@@ -884,7 +885,7 @@ exit: 0
 --- stdout
 Find leftovers from interrupted operations
 
-Usage: clove gc [OPTIONS]
+Usage: trove gc [OPTIONS]
 
 Options:
       --apply    Remove them (default: only list)
@@ -898,8 +899,8 @@ exit: 0
 --- stdout
 Show the resolved config and where it comes from, or edit one layer
 
-Usage: clove config [OPTIONS]
-       clove config <COMMAND>
+Usage: trove config [OPTIONS]
+       trove config <COMMAND>
 
 Commands:
   get    Show each setting, its value and the file it comes from (or one value)
@@ -937,13 +938,15 @@ exit: 0
 --- stdout
 Show each setting, its value and the file it comes from (or one value)
 
-Usage: clove config get [OPTIONS] [KEY]
+Usage: trove config get [OPTIONS] [KEY]
 
 Arguments:
   [KEY]
           Possible values:
           - base:               ref new clones branch from, e.g. origin/main
           - clone_root:         where clones mount; {repo}, {repo_parent} and ~ expand
+          - golden:             what clones copy: the main checkout itself (macOS), or a separate
+            golden disk image
           - image_size:         maximum size of each image; sparse, only used blocks cost disk
           - fetch:              fetch the base ref before creating a clone
           - fetch_interval:     skip that fetch when the last one is this recent, e.g. 5m
@@ -989,13 +992,15 @@ exit: 0
 --- stdout
 Set one setting in one config file, keeping the rest of the file as is
 
-Usage: clove config set [OPTIONS] <KEY> <VALUE>
+Usage: trove config set [OPTIONS] <KEY> <VALUE>
 
 Arguments:
   <KEY>
           Possible values:
           - base:               ref new clones branch from, e.g. origin/main
           - clone_root:         where clones mount; {repo}, {repo_parent} and ~ expand
+          - golden:             what clones copy: the main checkout itself (macOS), or a separate
+            golden disk image
           - image_size:         maximum size of each image; sparse, only used blocks cost disk
           - fetch:              fetch the base ref before creating a clone
           - fetch_interval:     skip that fetch when the last one is this recent, e.g. 5m
@@ -1054,13 +1059,15 @@ exit: 0
 --- stdout
 Remove a setting from one config file so a lower layer or the default applies
 
-Usage: clove config unset [OPTIONS] <KEY>
+Usage: trove config unset [OPTIONS] <KEY>
 
 Arguments:
   <KEY>
           Possible values:
           - base:               ref new clones branch from, e.g. origin/main
           - clone_root:         where clones mount; {repo}, {repo_parent} and ~ expand
+          - golden:             what clones copy: the main checkout itself (macOS), or a separate
+            golden disk image
           - image_size:         maximum size of each image; sparse, only used blocks cost disk
           - fetch:              fetch the base ref before creating a clone
           - fetch_interval:     skip that fetch when the last one is this recent, e.g. 5m
@@ -1114,8 +1121,8 @@ exit: 0
 --- stdout
 Every repo clove manages: clones, golden image state, merged clones
 
-Usage: clove repos [OPTIONS]
-       clove repos <COMMAND>
+Usage: trove repos [OPTIONS]
+       trove repos <COMMAND>
 
 Commands:
   move  Move a repo in the list every surface shows (CLI, TUI, app)
@@ -1134,7 +1141,7 @@ exit: 0
 --- stdout
 Move a repo in the list every surface shows (CLI, TUI, app)
 
-Usage: clove repos move [OPTIONS] <REPO> <POSITION>
+Usage: trove repos move [OPTIONS] <REPO> <POSITION>
 
 Arguments:
   <REPO>      Its name, or a path in it
@@ -1151,7 +1158,7 @@ exit: 0
 --- stdout
 Delete the golden image and clove's state for this repo
 
-Usage: clove deinit [OPTIONS]
+Usage: trove deinit [OPTIONS]
 
 Options:
       --all      Stop using clove on this repo in one go: remove every clone (running its teardown),
@@ -1171,7 +1178,7 @@ exit: 0
 --- stdout
 Background agents: remount clones at login, keep golden images fresh
 
-Usage: clove service [OPTIONS] <COMMAND>
+Usage: trove service [OPTIONS] <COMMAND>
 
 Commands:
   install    Install the agents: launchd on macOS, systemd user units on Linux
@@ -1190,7 +1197,7 @@ exit: 0
 --- stdout
 Install the agents: launchd on macOS, systemd user units on Linux
 
-Usage: clove service install [OPTIONS]
+Usage: trove service install [OPTIONS]
 
 Options:
   -C <DIR>             Run as if started in <DIR>
@@ -1205,7 +1212,7 @@ exit: 0
 --- stdout
 Remove the agents: launchd on macOS, systemd user units on Linux
 
-Usage: clove service uninstall [OPTIONS]
+Usage: trove service uninstall [OPTIONS]
 
 Options:
   -C <DIR>       Run as if started in <DIR>
@@ -1218,7 +1225,7 @@ exit: 0
 --- stdout
 Show whether the agents are installed
 
-Usage: clove service status [OPTIONS]
+Usage: trove service status [OPTIONS]
 
 Options:
   -C <DIR>       Run as if started in <DIR>
@@ -1232,7 +1239,7 @@ exit: 0
 Teach Claude Code, Codex, OpenCode and Pi to use clove: skills, global instructions, and hooks or
 extensions where supported
 
-Usage: clove agents [OPTIONS] <COMMAND>
+Usage: trove agents [OPTIONS] <COMMAND>
 
 Commands:
   install  Write the skill, instructions and hooks. Running it again updates them
@@ -1251,7 +1258,7 @@ exit: 0
 --- stdout
 Write the skill, instructions and hooks. Running it again updates them
 
-Usage: clove agents install [OPTIONS]
+Usage: trove agents install [OPTIONS]
 
 Options:
   -C <DIR>       Run as if started in <DIR>
@@ -1264,7 +1271,7 @@ exit: 0
 --- stdout
 Take out everything `install` wrote, leaving the rest of each file as it was
 
-Usage: clove agents remove [OPTIONS]
+Usage: trove agents remove [OPTIONS]
 
 Options:
   -C <DIR>       Run as if started in <DIR>
@@ -1277,7 +1284,7 @@ exit: 0
 --- stdout
 What is installed where
 
-Usage: clove agents status [OPTIONS]
+Usage: trove agents status [OPTIONS]
 
 Options:
   -C <DIR>       Run as if started in <DIR>
@@ -1290,7 +1297,7 @@ exit: 0
 --- stdout
 How to use clove, written for coding agents (what `clove agents install` points them to)
 
-Usage: clove guide [OPTIONS]
+Usage: trove guide [OPTIONS]
 
 Options:
   -C <DIR>       Run as if started in <DIR>
@@ -1303,7 +1310,7 @@ exit: 0
 --- stdout
 Hooks for Claude Code, OpenCode and Pi. Codex uses instructions only
 
-Usage: clove hook [OPTIONS] <COMMAND>
+Usage: trove hook [OPTIONS] <COMMAND>
 
 Commands:
   claude                    Print the settings.json block that makes Claude Code use clove for
@@ -1334,7 +1341,7 @@ exit: 0
 --- stdout
 Print the settings.json block that makes Claude Code use clove for worktrees
 
-Usage: clove hook claude [OPTIONS]
+Usage: trove hook claude [OPTIONS]
 
 Options:
   -C <DIR>       Run as if started in <DIR>
@@ -1347,7 +1354,7 @@ exit: 0
 --- stdout
 Print the OpenCode plugin (worktree strategy and context hint)
 
-Usage: clove hook opencode [OPTIONS]
+Usage: trove hook opencode [OPTIONS]
 
 Options:
   -C <DIR>       Run as if started in <DIR>
@@ -1360,7 +1367,7 @@ exit: 0
 --- stdout
 Print the Pi extension (managed-repo prompt hint)
 
-Usage: clove hook pi [OPTIONS]
+Usage: trove hook pi [OPTIONS]
 
 Options:
   -C <DIR>       Run as if started in <DIR>
@@ -1373,7 +1380,7 @@ exit: 0
 --- stdout
 Claude Code WorktreeCreate hook: JSON on stdin, prints the clone path
 
-Usage: clove hook worktree-create [OPTIONS]
+Usage: trove hook worktree-create [OPTIONS]
 
 Options:
   -C <DIR>       Run as if started in <DIR>
@@ -1386,7 +1393,7 @@ exit: 0
 --- stdout
 Claude Code WorktreeRemove hook: JSON on stdin with worktree_path
 
-Usage: clove hook worktree-remove [OPTIONS]
+Usage: trove hook worktree-remove [OPTIONS]
 
 Options:
   -C <DIR>       Run as if started in <DIR>
@@ -1399,7 +1406,7 @@ exit: 0
 --- stdout
 OpenCode worktree create: JSON on stdin; prints the resulting directory as JSON
 
-Usage: clove hook opencode-worktree-create [OPTIONS]
+Usage: trove hook opencode-worktree-create [OPTIONS]
 
 Options:
   -C <DIR>       Run as if started in <DIR>
@@ -1412,7 +1419,7 @@ exit: 0
 --- stdout
 OpenCode worktree remove: JSON on stdin with directory and force
 
-Usage: clove hook opencode-worktree-remove [OPTIONS]
+Usage: trove hook opencode-worktree-remove [OPTIONS]
 
 Options:
   -C <DIR>       Run as if started in <DIR>
@@ -1425,7 +1432,7 @@ exit: 0
 --- stdout
 OpenCode worktree list: JSON on stdin; prints clove's worktree inventory as JSON
 
-Usage: clove hook opencode-worktree-list [OPTIONS]
+Usage: trove hook opencode-worktree-list [OPTIONS]
 
 Options:
   -C <DIR>       Run as if started in <DIR>
@@ -1440,7 +1447,7 @@ Claude Code UserPromptSubmit/PostToolUse hook: when the PR of the clone the agen
 clone its session made, needs attention or was merged or closed, and the agent wasn't told yet,
 prints context for it. Reads clove's PR cache and removal log only
 
-Usage: clove hook attention [OPTIONS]
+Usage: trove hook attention [OPTIONS]
 
 Options:
       --agent <AGENT>      Who is told: claude (hook JSON on stdin and out) or pi (plain text)
@@ -1459,7 +1466,7 @@ exit: 0
 Shell integration (cd into clones, completions). `--install` adds it to your rc file; without it,
 prints the code for `eval "$(clove shell-init zsh)"`
 
-Usage: clove shell-init [OPTIONS] [SHELL]
+Usage: trove shell-init [OPTIONS] [SHELL]
 
 Arguments:
   [SHELL]  Default: your $SHELL [possible values: zsh, bash, fish]
@@ -1476,7 +1483,7 @@ exit: 0
 --- stdout
 Terminal UI: repos, clones, live progress. Bare `clove` opens it too
 
-Usage: clove tui [OPTIONS]
+Usage: trove tui [OPTIONS]
 
 Options:
   -C <DIR>       Run as if started in <DIR>
@@ -1489,8 +1496,8 @@ exit: 0
 --- stdout
 Other computers you run clove on over SSH, for `clove on` and the app
 
-Usage: clove machines [OPTIONS]
-       clove machines <COMMAND>
+Usage: trove machines [OPTIONS]
+       trove machines <COMMAND>
 
 Commands:
   add      Add a machine, or change the one with that name
@@ -1512,7 +1519,7 @@ exit: 0
 --- stdout
 Add a machine, or change the one with that name
 
-Usage: clove machines add [OPTIONS] <NAME> <SSH>
+Usage: trove machines add [OPTIONS] <NAME> <SSH>
 
 Arguments:
   <NAME>  
@@ -1532,7 +1539,7 @@ exit: 0
 --- stdout
 Give a machine another name
 
-Usage: clove machines rename [OPTIONS] <NAME> <NEW_NAME>
+Usage: trove machines rename [OPTIONS] <NAME> <NEW_NAME>
 
 Arguments:
   <NAME>      
@@ -1549,7 +1556,7 @@ exit: 0
 --- stdout
 Forget a machine
 
-Usage: clove machines remove [OPTIONS] <NAME>
+Usage: trove machines remove [OPTIONS] <NAME>
 
 Arguments:
   <NAME>  
@@ -1565,7 +1572,7 @@ exit: 0
 --- stdout
 Connect and show the clove version and system it runs
 
-Usage: clove machines check [OPTIONS] <NAME>
+Usage: trove machines check [OPTIONS] <NAME>
 
 Arguments:
   <NAME>  
@@ -1582,7 +1589,7 @@ exit: 0
 Install clove's latest release there, in ~/.local/bin, over ssh. Needs curl or wget there; system
 packages are `clove on <name> doctor`'s
 
-Usage: clove machines install [OPTIONS] <NAME>
+Usage: trove machines install [OPTIONS] <NAME>
 
 Arguments:
   <NAME>  
@@ -1598,7 +1605,7 @@ exit: 0
 --- stdout
 Run clove on another machine over SSH: `clove on lab ls`. No command opens its TUI
 
-Usage: clove on [OPTIONS] <MACHINE> [ARGS]...
+Usage: trove on [OPTIONS] <MACHINE> [ARGS]...
 
 Arguments:
   <MACHINE>  A name from `clove machines`
@@ -1616,7 +1623,7 @@ exit: 0
 Answer clove's desktop app on another computer: one JSON request per line on stdin, replies and
 events on stdout. The app starts it over ssh
 
-Usage: clove serve [OPTIONS] --stdio
+Usage: trove serve [OPTIONS] --stdio
 
 Options:
   -C <DIR>       Run as if started in <DIR>
@@ -1631,7 +1638,7 @@ exit: 0
 Upgrade clove (and the app) with Homebrew, then restart the service. Other installs get the download
 link
 
-Usage: clove upgrade [OPTIONS]
+Usage: trove upgrade [OPTIONS]
 
 Options:
   -C <DIR>       Run as if started in <DIR>
@@ -1646,7 +1653,7 @@ exit: 0
 The service's PR watcher: asks GitHub about the clones' PRs, and auto-prunes the merged ones when
 `prune.auto` is on
 
-Usage: clove watch-prs [OPTIONS]
+Usage: trove watch-prs [OPTIONS]
 
 Options:
       --all-repos  Every repo clove knows about
@@ -1660,7 +1667,7 @@ exit: 0
 --- stdout
 Refresh the PR cache `clove ls` shows (run in the background by ls)
 
-Usage: clove check-prs [OPTIONS]
+Usage: trove check-prs [OPTIONS]
 
 Options:
   -C <DIR>       Run as if started in <DIR>
@@ -1673,7 +1680,7 @@ exit: 0
 --- stdout
 Wait for clones marked "remove when free" and remove them (run in the background by `clove rm`)
 
-Usage: clove remove-pending [OPTIONS]
+Usage: trove remove-pending [OPTIONS]
 
 Options:
   -C <DIR>       Run as if started in <DIR>
@@ -1687,7 +1694,7 @@ exit: 0
 Make the spare clone `new` claims, mounted ahead of time (run in the background after new, init,
 refresh and at login). macOS
 
-Usage: clove spare [OPTIONS]
+Usage: trove spare [OPTIONS]
 
 Options:
   -C <DIR>       Run as if started in <DIR>
@@ -1699,7 +1706,7 @@ Options:
 $ clove hook check --help
 exit: 0
 --- stdout
-Usage: clove hook check [OPTIONS]
+Usage: trove hook check [OPTIONS]
 
 Options:
   -C <DIR>         Run as if started in <DIR>
@@ -1713,7 +1720,7 @@ exit: 0
 --- stdout
 Roll back only the clone reserved by an interrupted OpenCode create
 
-Usage: clove hook opencode-worktree-abort [OPTIONS]
+Usage: trove hook opencode-worktree-abort [OPTIONS]
 
 Options:
   -C <DIR>       Run as if started in <DIR>
@@ -1727,7 +1734,7 @@ exit: 0
 Rewrite installed agents for this CLI (agents start it when they run an older copy). Waits for
 process `after` to exit first
 
-Usage: clove service sync [OPTIONS]
+Usage: trove service sync [OPTIONS]
 
 Options:
       --after <AFTER>  

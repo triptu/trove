@@ -5,6 +5,8 @@ mod complete;
 mod ctx;
 #[cfg(test)]
 mod e2e_coverage;
+#[cfg(unix)]
+mod git_shim;
 mod output;
 #[cfg(test)]
 mod reference;
@@ -18,6 +20,9 @@ use ctx::{Ctx, Reported};
 use render::{DIM, RED, paint};
 
 fn main() {
+    if git_shim::invoked_as_git() {
+        git_shim::run();
+    }
     clap_complete::CompleteEnv::with_factory(Cli::command).complete();
     let cli = Cli::parse();
     let hint = wants_upgrade_hint(&cli);

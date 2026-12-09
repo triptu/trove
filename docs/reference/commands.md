@@ -71,7 +71,7 @@ Global options, accepted by every command:
 Build the golden image: checkout of the base branch, warmed. Shows what it will do and asks first in a terminal
 
 ```
-clove init [OPTIONS]
+trove init [OPTIONS]
 ```
 
 | Argument | Description |
@@ -85,7 +85,7 @@ Alias: `add`
 Create a clone on a branch (new, local, or from origin)
 
 ```
-clove new [OPTIONS] [BRANCH]
+trove new [OPTIONS] [BRANCH]
 ```
 
 | Argument | Description |
@@ -108,7 +108,7 @@ Alias: `ls`
 List clones, then the repo's other git worktrees (ones clove didn't make)
 
 ```
-clove list [OPTIONS]
+trove list [OPTIONS]
 ```
 
 | Argument | Description |
@@ -123,7 +123,7 @@ clove list [OPTIONS]
 Turn a plain git worktree into a clone on the same branch. Uncommitted changes move with it; the worktree is removed (`git worktree remove`) once the clone exists. A locked one is refused
 
 ```
-clove adopt [OPTIONS] <WORKTREE>
+trove adopt [OPTIONS] <WORKTREE>
 ```
 
 | Argument | Description |
@@ -140,7 +140,7 @@ Alias: `rm`
 Remove clones: unmount, move them to the trash (`clove restore` brings one back until `trash.keep` passes) and drop the git registration; --purge deletes at once. A plain git worktree (path or folder name) goes with `git worktree remove`; with uncommitted changes only when --force (they're listed). Locked ones and commits on no branch always stay. The branch goes too unless --keep-branch; one holding unpushed commits the base lacks stays, with a warning
 
 ```
-clove remove [OPTIONS] [CLONES]...
+trove remove [OPTIONS] [CLONES]...
 ```
 
 | Argument | Description |
@@ -161,7 +161,7 @@ clove remove [OPTIONS] [CLONES]...
 Give up on a clone's pull request: close the PR on GitHub (via `gh`), move the clone to the trash, delete its branch, and delete the remote branch if it still points at the clone's commit. A merged or closed PR is left as is; with no PR it does the rest. Refuses uncommitted changes unless --force. Asks first, unless -y
 
 ```
-clove close [OPTIONS] <CLONE>
+trove close [OPTIONS] <CLONE>
 ```
 
 | Argument | Description |
@@ -177,7 +177,7 @@ clove close [OPTIONS] <CLONE>
 Bring a removed clone back from the trash at its path, files as they were (uncommitted and ignored ones too) with its checkpoints, registered with git again, its branch recreated if it was deleted. Refuses when the name is taken
 
 ```
-clove restore [OPTIONS] <CLONE>
+trove restore [OPTIONS] <CLONE>
 ```
 
 | Argument | Description |
@@ -190,8 +190,8 @@ clove restore [OPTIONS] <CLONE>
 Removed clones that `clove restore` can bring back: name, age, the disk each holds, and how it went. `clove trash empty` deletes them
 
 ```
-clove trash [OPTIONS]
-clove trash <COMMAND>
+trove trash [OPTIONS]
+trove trash <COMMAND>
 ```
 
 ## clove trash empty
@@ -199,7 +199,7 @@ clove trash <COMMAND>
 Delete removed clones for good: these entries (names or ids), else every one, or those older than --older-than
 
 ```
-clove trash empty [OPTIONS] [ENTRIES]...
+trove trash empty [OPTIONS] [ENTRIES]...
 ```
 
 | Argument | Description |
@@ -214,7 +214,7 @@ Alias: `mv`
 Rename a clone: its folder, mount point and git registration move to the new name. The branch follows when it was named after the clone and never pushed. Refuses while processes use the clone (they would lose their working directory), unless --force
 
 ```
-clove rename [OPTIONS] <CLONE> <NEW_NAME>
+trove rename [OPTIONS] <CLONE> <NEW_NAME>
 ```
 
 | Argument | Description |
@@ -252,7 +252,7 @@ clove group --ungroup <GROUP>
 The repo's groups with their clones, then groups worth making: ungrouped clones whose branches share a word (`feat/billing-retry`, `fix/billing-rounding`), with the command that files them
 
 ```
-clove groups [OPTIONS]
+trove groups [OPTIONS]
 ```
 
 ## clove cd
@@ -260,7 +260,7 @@ clove groups [OPTIONS]
 Change directory to a clone (needs shell integration). No argument: the main checkout
 
 ```
-clove cd [OPTIONS] [CLONE]
+trove cd [OPTIONS] [CLONE]
 ```
 
 | Argument | Description |
@@ -272,7 +272,7 @@ clove cd [OPTIONS] [CLONE]
 Print a clone's worktree path, mounting it if needed
 
 ```
-clove path [OPTIONS] <CLONE>
+trove path [OPTIONS] <CLONE>
 ```
 
 | Argument | Description |
@@ -284,7 +284,7 @@ clove path [OPTIONS] <CLONE>
 Print the environment clove's commands get in a clone (CLOVE_CLONE, CLOVE_PORT_OFFSET, ...) as `export` lines: `eval "$(clove env)"`
 
 ```
-clove env [OPTIONS] [CLONE]
+trove env [OPTIONS] [CLONE]
 ```
 
 | Argument | Description |
@@ -296,7 +296,7 @@ clove env [OPTIONS] [CLONE]
 A clone's changes against its base: committed, staged, unstaged and untracked. Pages the patch in a terminal; `--stat` counts per file
 
 ```
-clove diff [OPTIONS] [CLONE]
+trove diff [OPTIONS] [CLONE]
 ```
 
 | Argument | Description |
@@ -312,7 +312,7 @@ Alias: `exec`
 Run a command inside a clone, in its dev environment (direnv/mise)
 
 ```
-clove run [OPTIONS] <CLONE> -- <COMMAND>...
+trove run [OPTIONS] <CLONE> -- <COMMAND>...
 ```
 
 | Argument | Description |
@@ -325,7 +325,7 @@ clove run [OPTIONS] <CLONE> -- <COMMAND>...
 Update the golden image to the latest base. Existing clones are untouched
 
 ```
-clove refresh [OPTIONS]
+trove refresh [OPTIONS]
 ```
 
 | Argument | Description |
@@ -341,7 +341,7 @@ clove refresh [OPTIONS]
 Re-sync a clone after its branch moved: copy local files, rerun changed setup steps
 
 ```
-clove setup [OPTIONS] [CLONE]
+trove setup [OPTIONS] [CLONE]
 ```
 
 | Argument | Description |
@@ -354,7 +354,7 @@ clove setup [OPTIONS] [CLONE]
 Bring clones up to the latest base: fetch it, rebase onto it (or merge), then rerun the setup steps whose inputs changed. Stops on conflicts with the files listed; --continue or --abort after
 
 ```
-clove update [OPTIONS] [CLONES]...
+trove update [OPTIONS] [CLONES]...
 ```
 
 | Argument | Description |
@@ -374,7 +374,7 @@ clove update [OPTIONS] [CLONES]...
 Freeze a clone as it is now (files, ignored ones too, index, HEAD) in about a second. `clove rewind` puts it back
 
 ```
-clove checkpoint [OPTIONS] <CLONE> [LABEL]
+trove checkpoint [OPTIONS] <CLONE> [LABEL]
 ```
 
 | Argument | Description |
@@ -388,7 +388,7 @@ clove checkpoint [OPTIONS] <CLONE> [LABEL]
 List a clone's checkpoints: name, age, and the disk only each one holds
 
 ```
-clove checkpoints [OPTIONS] [CLONE]
+trove checkpoints [OPTIONS] [CLONE]
 ```
 
 | Argument | Description |
@@ -400,7 +400,7 @@ clove checkpoints [OPTIONS] [CLONE]
 Put a clone back to a checkpoint: files, index, HEAD, and its branch. The state it replaces is kept as `before-rewind`
 
 ```
-clove rewind [OPTIONS] <CLONE> [LABEL]
+trove rewind [OPTIONS] <CLONE> [LABEL]
 ```
 
 | Argument | Description |
@@ -415,7 +415,7 @@ clove rewind [OPTIONS] <CLONE> [LABEL]
 New clones copied from another clone as it is now, uncommitted work included, each on its own branch (default <branch>-<suffix>: the name minus the source clone's name prefix)
 
 ```
-clove fork [OPTIONS] <CLONE> <NAMES>...
+trove fork [OPTIONS] <CLONE> <NAMES>...
 ```
 
 | Argument | Description |
@@ -430,7 +430,7 @@ clove fork [OPTIONS] <CLONE> <NAMES>...
 Processes using clones: pid, program, the app they run under (a terminal, an editor, an agent in between), ports, age. --stop ends them; never clove itself or the shell running it
 
 ```
-clove ps [OPTIONS] [CLONES]...
+trove ps [OPTIONS] [CLONES]...
 ```
 
 | Argument | Description |
@@ -447,7 +447,7 @@ clove ps [OPTIONS] [CLONES]...
 PRs of clones (open, merged or closed) and what needs attention on the open ones: failing checks, review asking for changes or open threads, merge conflicts. Read from the PR watcher's cache; with the agent session linked to each clone
 
 ```
-clove prs [OPTIONS]
+trove prs [OPTIONS]
 ```
 
 | Argument | Description |
@@ -459,8 +459,8 @@ clove prs [OPTIONS]
 Coding-agent sessions (Claude Code and its subagents, Codex, pi, Antigravity) linked to clones: the ones that made a clone, ran in it, ran on its branch, or named it in tool calls. Read from the agents' own logs (the last 30 days, CLOVE_SESSIONS_DAYS); nothing leaves the machine
 
 ```
-clove sessions [OPTIONS] [CLONE]
-clove sessions <COMMAND>
+trove sessions [OPTIONS] [CLONE]
+trove sessions <COMMAND>
 ```
 
 | Argument | Description |
@@ -473,7 +473,7 @@ clove sessions <COMMAND>
 Print a session's conversation: prompts, answers, tool calls and their results (clipped). Takes an id or a unique prefix of one
 
 ```
-clove sessions show [OPTIONS] <ID>
+trove sessions show [OPTIONS] <ID>
 ```
 
 | Argument | Description |
@@ -487,7 +487,7 @@ clove sessions show [OPTIONS] <ID>
 Rejoin a session: its agent's resume command, in the folder it ran in (mounting the clone if needed). Refuses while it still runs
 
 ```
-clove sessions resume [OPTIONS] <ID>
+trove sessions resume [OPTIONS] <ID>
 ```
 
 | Argument | Description |
@@ -502,7 +502,7 @@ Alias: `info`
 Golden image and clone summary for this repo
 
 ```
-clove status [OPTIONS]
+trove status [OPTIONS]
 ```
 
 ## clove mount
@@ -510,7 +510,7 @@ clove status [OPTIONS]
 Mount clones (after a reboot). No argument: all of them
 
 ```
-clove mount [OPTIONS] [CLONES]...
+trove mount [OPTIONS] [CLONES]...
 ```
 
 | Argument | Description |
@@ -523,7 +523,7 @@ clove mount [OPTIONS] [CLONES]...
 Unmount clones without deleting them. No argument: all of them
 
 ```
-clove unmount [OPTIONS] [CLONES]...
+trove unmount [OPTIONS] [CLONES]...
 ```
 
 | Argument | Description |
@@ -536,7 +536,7 @@ clove unmount [OPTIONS] [CLONES]...
 Check the machine and repo setup
 
 ```
-clove doctor [OPTIONS]
+trove doctor [OPTIONS]
 ```
 
 ## clove prune
@@ -544,7 +544,7 @@ clove doctor [OPTIONS]
 Remove clones whose pull request is merged (asks GitHub through `gh`), and plain git worktrees whose PR is merged and that are clean and unlocked. Lists them unless --apply, or you confirm the prompt
 
 ```
-clove prune [OPTIONS]
+trove prune [OPTIONS]
 ```
 
 | Argument | Description |
@@ -556,7 +556,7 @@ clove prune [OPTIONS]
 Clones and worktrees clove removed: when, by what (rm, prune, auto-prune, Claude Code, OpenCode), why, and how to get the branch back. Codex and Pi use the regular clove commands
 
 ```
-clove log [OPTIONS]
+trove log [OPTIONS]
 ```
 
 | Argument | Description |
@@ -569,7 +569,7 @@ clove log [OPTIONS]
 How fast clones come: median and p90, where the time goes, which clones reran setup, golden image builds, and the recent creations
 
 ```
-clove stats [OPTIONS]
+trove stats [OPTIONS]
 ```
 
 | Argument | Description |
@@ -584,7 +584,7 @@ Disk this repo's clove state takes, blocks clones share counted once.
 One row each for the golden image, each clone (its own bytes, what it shares with the golden image, its checkpoints), the spare, the trash, state and logs, with what removing each would free. --inside shows what a clone holds, by folder.
 
 ```
-clove du [OPTIONS]
+trove du [OPTIONS]
 ```
 
 | Argument | Description |
@@ -597,7 +597,7 @@ clove du [OPTIONS]
 Setup steps to add, learned from the agent sessions that ran in this repo's clones: installs, builds and codegen agents ran by hand in 2 clones or more, each with its evidence and an `[[add_step]]` to paste. Reads the agents' logs on this machine; writes nothing unless --apply
 
 ```
-clove suggest [OPTIONS]
+trove suggest [OPTIONS]
 ```
 
 | Argument | Description |
@@ -611,7 +611,7 @@ clove suggest [OPTIONS]
 Find leftovers from interrupted operations
 
 ```
-clove gc [OPTIONS]
+trove gc [OPTIONS]
 ```
 
 | Argument | Description |
@@ -623,8 +623,8 @@ clove gc [OPTIONS]
 Show the resolved config and where it comes from, or edit one layer
 
 ```
-clove config [OPTIONS]
-clove config <COMMAND>
+trove config [OPTIONS]
+trove config <COMMAND>
 ```
 
 | Argument | Description |
@@ -637,24 +637,24 @@ clove config <COMMAND>
 Show each setting, its value and the file it comes from (or one value)
 
 ```
-clove config get [OPTIONS] [KEY]
+trove config get [OPTIONS] [KEY]
 ```
 
 | Argument | Description |
 |---|---|
-| `<KEY>` | One of `base`, `clone_root`, `image_size`, `fetch`, `fetch_interval`, `spare`, `exec`, `env`, `copy`, `detect`, `nested_installs`, `refresh.auto`, `refresh.max_age`, `refresh.max_behind`, `prune.auto`, `trash.keep`, `trash.min_free`, `update.strategy`, `update.resolver`, `agents.auto_update` |
+| `<KEY>` | One of `base`, `clone_root`, `golden`, `image_size`, `fetch`, `fetch_interval`, `spare`, `exec`, `env`, `copy`, `detect`, `nested_installs`, `refresh.auto`, `refresh.max_age`, `refresh.max_behind`, `prune.auto`, `trash.keep`, `trash.min_free`, `update.strategy`, `update.resolver`, `agents.auto_update` |
 
 ## clove config set
 
 Set one setting in one config file, keeping the rest of the file as is
 
 ```
-clove config set [OPTIONS] <KEY> <VALUE>
+trove config set [OPTIONS] <KEY> <VALUE>
 ```
 
 | Argument | Description |
 |---|---|
-| `<KEY>` | One of `base`, `clone_root`, `image_size`, `fetch`, `fetch_interval`, `spare`, `exec`, `env`, `copy`, `detect`, `nested_installs`, `refresh.auto`, `refresh.max_age`, `refresh.max_behind`, `prune.auto`, `trash.keep`, `trash.min_free`, `update.strategy`, `update.resolver`, `agents.auto_update` |
+| `<KEY>` | One of `base`, `clone_root`, `golden`, `image_size`, `fetch`, `fetch_interval`, `spare`, `exec`, `env`, `copy`, `detect`, `nested_installs`, `refresh.auto`, `refresh.max_age`, `refresh.max_behind`, `prune.auto`, `trash.keep`, `trash.min_free`, `update.strategy`, `update.resolver`, `agents.auto_update` |
 | `<VALUE>` |  |
 | `--layer <LAYER>` | Which file: you (this repo, only you), team (.clove.toml) or all (every repo, only you). Default: `you`. One of `all`, `team`, `you` |
 
@@ -663,12 +663,12 @@ clove config set [OPTIONS] <KEY> <VALUE>
 Remove a setting from one config file so a lower layer or the default applies
 
 ```
-clove config unset [OPTIONS] <KEY>
+trove config unset [OPTIONS] <KEY>
 ```
 
 | Argument | Description |
 |---|---|
-| `<KEY>` | One of `base`, `clone_root`, `image_size`, `fetch`, `fetch_interval`, `spare`, `exec`, `env`, `copy`, `detect`, `nested_installs`, `refresh.auto`, `refresh.max_age`, `refresh.max_behind`, `prune.auto`, `trash.keep`, `trash.min_free`, `update.strategy`, `update.resolver`, `agents.auto_update` |
+| `<KEY>` | One of `base`, `clone_root`, `golden`, `image_size`, `fetch`, `fetch_interval`, `spare`, `exec`, `env`, `copy`, `detect`, `nested_installs`, `refresh.auto`, `refresh.max_age`, `refresh.max_behind`, `prune.auto`, `trash.keep`, `trash.min_free`, `update.strategy`, `update.resolver`, `agents.auto_update` |
 | `--layer <LAYER>` | Default: `you`. One of `all`, `team`, `you` |
 
 ## clove repos
@@ -676,8 +676,8 @@ clove config unset [OPTIONS] <KEY>
 Every repo clove manages: clones, golden image state, merged clones
 
 ```
-clove repos [OPTIONS]
-clove repos <COMMAND>
+trove repos [OPTIONS]
+trove repos <COMMAND>
 ```
 
 | Argument | Description |
@@ -689,7 +689,7 @@ clove repos <COMMAND>
 Move a repo in the list every surface shows (CLI, TUI, app)
 
 ```
-clove repos move [OPTIONS] <REPO> <POSITION>
+trove repos move [OPTIONS] <REPO> <POSITION>
 ```
 
 | Argument | Description |
@@ -702,7 +702,7 @@ clove repos move [OPTIONS] <REPO> <POSITION>
 Delete the golden image and clove's state for this repo
 
 ```
-clove deinit [OPTIONS]
+trove deinit [OPTIONS]
 ```
 
 | Argument | Description |
@@ -715,7 +715,7 @@ clove deinit [OPTIONS]
 Background agents: remount clones at login, keep golden images fresh
 
 ```
-clove service [OPTIONS] <COMMAND>
+trove service [OPTIONS] <COMMAND>
 ```
 
 ## clove service install
@@ -723,7 +723,7 @@ clove service [OPTIONS] <COMMAND>
 Install the agents: launchd on macOS, systemd user units on Linux
 
 ```
-clove service install [OPTIONS]
+trove service install [OPTIONS]
 ```
 
 | Argument | Description |
@@ -735,7 +735,7 @@ clove service install [OPTIONS]
 Remove the agents: launchd on macOS, systemd user units on Linux
 
 ```
-clove service uninstall [OPTIONS]
+trove service uninstall [OPTIONS]
 ```
 
 ## clove service status
@@ -743,7 +743,7 @@ clove service uninstall [OPTIONS]
 Show whether the agents are installed
 
 ```
-clove service status [OPTIONS]
+trove service status [OPTIONS]
 ```
 
 ## clove agents
@@ -751,7 +751,7 @@ clove service status [OPTIONS]
 Teach Claude Code, Codex, OpenCode and Pi to use clove: skills, global instructions, and hooks or extensions where supported
 
 ```
-clove agents [OPTIONS] <COMMAND>
+trove agents [OPTIONS] <COMMAND>
 ```
 
 ## clove agents install
@@ -759,7 +759,7 @@ clove agents [OPTIONS] <COMMAND>
 Write the skill, instructions and hooks. Running it again updates them
 
 ```
-clove agents install [OPTIONS]
+trove agents install [OPTIONS]
 ```
 
 ## clove agents remove
@@ -767,7 +767,7 @@ clove agents install [OPTIONS]
 Take out everything `install` wrote, leaving the rest of each file as it was
 
 ```
-clove agents remove [OPTIONS]
+trove agents remove [OPTIONS]
 ```
 
 ## clove agents status
@@ -775,7 +775,7 @@ clove agents remove [OPTIONS]
 What is installed where
 
 ```
-clove agents status [OPTIONS]
+trove agents status [OPTIONS]
 ```
 
 ## clove guide
@@ -783,7 +783,7 @@ clove agents status [OPTIONS]
 How to use clove, written for coding agents (what `clove agents install` points them to)
 
 ```
-clove guide [OPTIONS]
+trove guide [OPTIONS]
 ```
 
 ## clove hook
@@ -791,7 +791,7 @@ clove guide [OPTIONS]
 Hooks for Claude Code, OpenCode and Pi. Codex uses instructions only
 
 ```
-clove hook [OPTIONS] <COMMAND>
+trove hook [OPTIONS] <COMMAND>
 ```
 
 ## clove hook claude
@@ -799,7 +799,7 @@ clove hook [OPTIONS] <COMMAND>
 Print the settings.json block that makes Claude Code use clove for worktrees
 
 ```
-clove hook claude [OPTIONS]
+trove hook claude [OPTIONS]
 ```
 
 ## clove hook opencode
@@ -807,7 +807,7 @@ clove hook claude [OPTIONS]
 Print the OpenCode plugin (worktree strategy and context hint)
 
 ```
-clove hook opencode [OPTIONS]
+trove hook opencode [OPTIONS]
 ```
 
 ## clove hook pi
@@ -815,7 +815,7 @@ clove hook opencode [OPTIONS]
 Print the Pi extension (managed-repo prompt hint)
 
 ```
-clove hook pi [OPTIONS]
+trove hook pi [OPTIONS]
 ```
 
 ## clove hook worktree-create
@@ -823,7 +823,7 @@ clove hook pi [OPTIONS]
 Claude Code WorktreeCreate hook: JSON on stdin, prints the clone path
 
 ```
-clove hook worktree-create [OPTIONS]
+trove hook worktree-create [OPTIONS]
 ```
 
 ## clove hook worktree-remove
@@ -831,7 +831,7 @@ clove hook worktree-create [OPTIONS]
 Claude Code WorktreeRemove hook: JSON on stdin with worktree_path
 
 ```
-clove hook worktree-remove [OPTIONS]
+trove hook worktree-remove [OPTIONS]
 ```
 
 ## clove hook opencode-worktree-create
@@ -839,7 +839,7 @@ clove hook worktree-remove [OPTIONS]
 OpenCode worktree create: JSON on stdin; prints the resulting directory as JSON
 
 ```
-clove hook opencode-worktree-create [OPTIONS]
+trove hook opencode-worktree-create [OPTIONS]
 ```
 
 ## clove hook opencode-worktree-remove
@@ -847,7 +847,7 @@ clove hook opencode-worktree-create [OPTIONS]
 OpenCode worktree remove: JSON on stdin with directory and force
 
 ```
-clove hook opencode-worktree-remove [OPTIONS]
+trove hook opencode-worktree-remove [OPTIONS]
 ```
 
 ## clove hook opencode-worktree-list
@@ -855,7 +855,7 @@ clove hook opencode-worktree-remove [OPTIONS]
 OpenCode worktree list: JSON on stdin; prints clove's worktree inventory as JSON
 
 ```
-clove hook opencode-worktree-list [OPTIONS]
+trove hook opencode-worktree-list [OPTIONS]
 ```
 
 ## clove hook attention
@@ -863,7 +863,7 @@ clove hook opencode-worktree-list [OPTIONS]
 Claude Code UserPromptSubmit/PostToolUse hook: when the PR of the clone the agent is in, or of a clone its session made, needs attention or was merged or closed, and the agent wasn't told yet, prints context for it. Reads clove's PR cache and removal log only
 
 ```
-clove hook attention [OPTIONS]
+trove hook attention [OPTIONS]
 ```
 
 | Argument | Description |
@@ -877,7 +877,7 @@ clove hook attention [OPTIONS]
 Shell integration (cd into clones, completions). `--install` adds it to your rc file; without it, prints the code for `eval "$(clove shell-init zsh)"`
 
 ```
-clove shell-init [OPTIONS] [SHELL]
+trove shell-init [OPTIONS] [SHELL]
 ```
 
 | Argument | Description |
@@ -890,7 +890,7 @@ clove shell-init [OPTIONS] [SHELL]
 Terminal UI: repos, clones, live progress. Bare `clove` opens it too
 
 ```
-clove tui [OPTIONS]
+trove tui [OPTIONS]
 ```
 
 ## clove machines
@@ -898,8 +898,8 @@ clove tui [OPTIONS]
 Other computers you run clove on over SSH, for `clove on` and the app
 
 ```
-clove machines [OPTIONS]
-clove machines <COMMAND>
+trove machines [OPTIONS]
+trove machines <COMMAND>
 ```
 
 ## clove machines add
@@ -907,7 +907,7 @@ clove machines <COMMAND>
 Add a machine, or change the one with that name
 
 ```
-clove machines add [OPTIONS] <NAME> <SSH>
+trove machines add [OPTIONS] <NAME> <SSH>
 ```
 
 | Argument | Description |
@@ -923,7 +923,7 @@ clove machines add [OPTIONS] <NAME> <SSH>
 Give a machine another name
 
 ```
-clove machines rename [OPTIONS] <NAME> <NEW_NAME>
+trove machines rename [OPTIONS] <NAME> <NEW_NAME>
 ```
 
 | Argument | Description |
@@ -938,7 +938,7 @@ Alias: `rm`
 Forget a machine
 
 ```
-clove machines remove [OPTIONS] <NAME>
+trove machines remove [OPTIONS] <NAME>
 ```
 
 | Argument | Description |
@@ -950,7 +950,7 @@ clove machines remove [OPTIONS] <NAME>
 Connect and show the clove version and system it runs
 
 ```
-clove machines check [OPTIONS] <NAME>
+trove machines check [OPTIONS] <NAME>
 ```
 
 | Argument | Description |
@@ -962,7 +962,7 @@ clove machines check [OPTIONS] <NAME>
 Install clove's latest release there, in ~/.local/bin, over ssh. Needs curl or wget there; system packages are `clove on <name> doctor`'s
 
 ```
-clove machines install [OPTIONS] <NAME>
+trove machines install [OPTIONS] <NAME>
 ```
 
 | Argument | Description |
@@ -974,7 +974,7 @@ clove machines install [OPTIONS] <NAME>
 Run clove on another machine over SSH: `clove on lab ls`. No command opens its TUI
 
 ```
-clove on [OPTIONS] <MACHINE> [ARGS]...
+trove on [OPTIONS] <MACHINE> [ARGS]...
 ```
 
 | Argument | Description |
@@ -987,7 +987,7 @@ clove on [OPTIONS] <MACHINE> [ARGS]...
 Answer clove's desktop app on another computer: one JSON request per line on stdin, replies and events on stdout. The app starts it over ssh
 
 ```
-clove serve [OPTIONS] --stdio
+trove serve [OPTIONS] --stdio
 ```
 
 | Argument | Description |
@@ -999,7 +999,7 @@ clove serve [OPTIONS] --stdio
 Upgrade clove (and the app) with Homebrew, then restart the service. Other installs get the download link
 
 ```
-clove upgrade [OPTIONS]
+trove upgrade [OPTIONS]
 ```
 
 | Argument | Description |

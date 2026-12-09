@@ -189,7 +189,9 @@ fn maybe_background_refresh(c: &Clove, quiet: bool) {
     if !f.stale || f.refreshing.is_some() || f.cancelled_at.is_some() {
         return;
     }
-    let Ok(exe) = std::env::current_exe() else { return };
+    let Ok(exe) = clove_core::service::cli_exe() else {
+        return;
+    };
     let log = c.logs_dir().join("refresh.log");
     let _ = std::fs::create_dir_all(c.logs_dir());
     let Ok(out) = std::fs::File::create(&log) else {

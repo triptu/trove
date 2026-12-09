@@ -3,6 +3,54 @@
   <img src="brand/mark.svg" alt="" width="72">
 </picture>
 
+# trove
+
+A fork of [clove](https://github.com/pierre-borckmans/clove) (MIT) for macOS, where the repo's main
+checkout is the golden image and every tool that runs `git worktree add` gets a copy-on-write clone
+without knowing about it. The command is `trove`; most of what follows is clove's own README, and its
+commands work the same under the new name.
+
+What trove changes:
+
+- **The main checkout is the golden worktree** (`golden = "checkout"`, the default on macOS). There is
+  no separate disk image to build or keep fresh. A clone is a `clonefile(2)` copy of the main
+  checkout's files, `node_modules`, build output and `.env` files included, in a plain folder: a normal,
+  unlocked git worktree that costs almost no disk until it diverges.
+- **Git trusts the copies.** A cloned file has new inode numbers, so git would re-read every file on
+  the first `git status` (6-7 s in a big repo). trove writes the clone's index with the copies' stat
+  data instead (`index_stat.rs`), where the main checkout's own entry proves the file unchanged.
+- **Main's work in progress stays in main.** A clone drops the main checkout's uncommitted edits and
+  untracked files, then checks out its branch and reruns only the setup steps whose inputs changed.
+- **A spare clone is made ahead of time**, in the background after each new clone, so `trove new`
+  renames it into place: about a second plus checkout, whatever the size of `node_modules`.
+- **`refresh` fast-forwards the main checkout** to the base and reruns warm steps there, but only when
+  it is on the base's branch, clean and not mid-merge; otherwise it leaves it alone. `trove service
+  install` runs it when the repo fetches and once a day (no PR watcher).
+- **`trove-git`, a `git` for PATH.** Link it as `git` ahead of the real one: `git worktree add <path>`
+  under a trove repo's clone root becomes `trove new`, and `git worktree remove` of a clone moves it to
+  the trash at once. Every other git command runs the real git directly, skipping the ~7 ms xcrun
+  launcher of `/usr/bin/git`, so git gets faster, not slower. `TROVE_GIT_SHIM_OFF=1` turns it off.
+- **Deleting is instant.** Removed clones and old spares are renamed aside and unlinked by a background
+  `rm`; `new`, `rm` and `ls` never walk a clone's files.
+- **Where things live:** personal config in `~/.config/trove/`, state in `~/.trove` or `state_dir`.
+
+```
+# ~/.config/trove/config.toml
+state_dir = "/Volumes/AgentWork/.trove"
+clone_root = "/Volumes/AgentWork/worktrees/{repo}"
+golden = "checkout"
+```
+
+```
+cargo build --release -p clove-cli
+cp target/release/trove target/release/trove-git ~/.local/bin/
+ln -s trove-git ~/.local/bin/git      # ~/.local/bin ahead of /usr/bin on PATH
+trove init -C ~/code/repo             # once per repo
+trove service install                 # keep main checkouts fresh
+```
+
+---
+
 # clove
 
 [![ci](https://github.com/pierre-borckmans/clove/actions/workflows/ci.yml/badge.svg)](https://github.com/pierre-borckmans/clove/actions/workflows/ci.yml)

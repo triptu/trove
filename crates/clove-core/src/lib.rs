@@ -26,6 +26,7 @@ pub mod git;
 pub mod groups;
 pub mod history;
 pub mod identity;
+pub mod index_stat;
 mod layout;
 #[cfg(test)]
 mod lifecycle_tests;

@@ -63,6 +63,7 @@ impl Drop for UnmountOnDrop {
 }
 
 const CONFIG: &str = r#"
+golden = "image"
 image_size = "2G"
 spare = false
 fetch = false

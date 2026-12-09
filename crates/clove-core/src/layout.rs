@@ -17,6 +17,9 @@ pub(crate) struct Layout {
     pub id: String,
     /// `image_size` from config, e.g. "300G".
     pub image_size: String,
+    /// The repo's main checkout.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub source: PathBuf,
 }
 
 impl Layout {

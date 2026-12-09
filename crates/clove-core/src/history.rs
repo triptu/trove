@@ -25,6 +25,8 @@ pub enum By {
     ClaudeHook,
     /// OpenCode's worktree strategy remove hook.
     OpencodeHook,
+    /// `git worktree remove`, answered by trove's git shim.
+    Git,
 }
 
 impl By {
@@ -35,6 +37,7 @@ impl By {
             By::AutoPrune => "auto-pruned",
             By::ClaudeHook => "removed by Claude Code",
             By::OpencodeHook => "removed by OpenCode",
+            By::Git => "removed with git worktree remove",
         }
     }
 }

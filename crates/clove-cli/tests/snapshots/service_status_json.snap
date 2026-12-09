@@ -1,20 +1,21 @@
 ---
 source: crates/clove-cli/tests/cli.rs
+assertion_line: 406
 ---
 $ clove service status --json
 exit: 0
 --- stdout
 [
   [
-    "dev.clove.mount",
+    "dev.trove.mount",
     false
   ],
   [
-    "dev.clove.refresh",
+    "dev.trove.refresh",
     false
   ],
   [
-    "dev.clove.prs",
+    "dev.trove.prs",
     false
   ]
 ]

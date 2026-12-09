@@ -86,29 +86,29 @@ pub fn cli_exe() -> Result<PathBuf> {
     if disabled() {
         anyhow::bail!("CLOVE_NO_SERVICE is set: not running the installed clove CLI");
     }
+    // Through a link named `git` (the git shim), the program is still trove.
     let me = std::env::current_exe()?;
+    let me = me.canonicalize().unwrap_or(me);
     // The service's own copy is not the installed CLI: it lags an upgrade
     // until the next sync.
-    if me.file_name().is_some_and(|n| n == "clove") && !is_service_exe(&me) {
+    if me.file_name().is_some_and(|n| n == "trove") && !is_service_exe(&me) {
         return Ok(stable(&me));
     }
     let home = crate::util::home();
-    crate::util::which("clove")
+    crate::util::which("trove")
         .into_iter()
         .chain(
             [
-                "/opt/homebrew/bin/clove",
-                "/usr/local/bin/clove",
-                "/home/linuxbrew/.linuxbrew/bin/clove",
+                "/opt/homebrew/bin/trove",
+                "/usr/local/bin/trove",
+                "/home/linuxbrew/.linuxbrew/bin/trove",
             ]
             .map(PathBuf::from),
         )
-        .chain([home.join(".cargo/bin/clove")])
+        .chain([home.join(".local/bin/trove"), home.join(".cargo/bin/trove")])
         .find(|p| p.is_file())
         .map(|p| stable(&p))
-        .context(
-            "the service runs the clove CLI, and none was found: brew install pierre-borckmans/tap/clove",
-        )
+        .context("the service runs the trove CLI, and none was found on PATH")
 }
 
 /// A path that survives upgrades: Homebrew's `<prefix>/bin/clove` link, not
@@ -132,12 +132,12 @@ fn stable(p: &Path) -> PathBuf {
 /// fixed copy instead and the grant carries over (the signature's identifier
 /// and team are the same in every release).
 pub fn service_exe() -> PathBuf {
-    crate::state_home().join("bin/clove")
+    crate::state_home().join("bin/trove")
 }
 
 /// Where the copy came from, to notice an upgrade made without a sync.
 fn source_note() -> PathBuf {
-    crate::state_home().join("bin/clove.source")
+    crate::state_home().join("bin/trove.source")
 }
 
 fn is_service_exe(p: &Path) -> bool {

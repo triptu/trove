@@ -96,6 +96,7 @@ impl Clove {
         let dir = self.clone_dir(&name);
         let mut timings = vec![];
         let store = record.backend.store()?;
+        let checkout = record.backend.is_checkout();
         let cleanup = |e: anyhow::Error| -> anyhow::Error {
             let _ = store.clone_detach(&self.layout(), &name, &mount, true);
             let _ = store.clone_delete(&self.layout(), &name, &mount);
@@ -122,7 +123,8 @@ impl Clove {
                 });
             }
             let gen_dir = self.golden_gen_dir(generation);
-            let meta: GoldenMeta = read_json(&gen_dir.join("meta.json"))?.context("golden meta missing")?;
+            let mut meta: GoldenMeta =
+                read_json(&gen_dir.join("meta.json"))?.context("golden meta missing")?;
             // Only clean up after taking ownership of the slot.
             let creating = self
                 .reserve_clone(&name, request_id)
@@ -142,6 +144,13 @@ impl Clove {
                     step,
                     ms: took.as_secs_f64() * 1000.0,
                 });
+            } else if checkout {
+                // The main checkout as it is now: its HEAD and index go with it.
+                meta.commit = git::head_commit(&self.root).map_err(cleanup)?;
+                timed(r, &mut timings, "clone checkout", || {
+                    store.clone_create(&self.layout(), generation, &name, &mount)
+                })
+                .map_err(cleanup)?;
             } else {
                 timed(r, &mut timings, "clone image", || {
                     store.clone_create(&self.layout(), generation, &name, &mount)
@@ -151,10 +160,24 @@ impl Clove {
                     let _ = std::fs::remove_dir_all(&dir);
                 })?;
             }
-            for f in ["HEAD", "index"] {
-                std::fs::copy(gen_dir.join(f), dir.join(f))
-                    .with_context(|| format!("copy {f} from {}", gen_dir.display()))
-                    .map_err(cleanup)?;
+            if checkout && claimed {
+                // The spare brought the HEAD and index it was cloned with.
+                meta.commit = std::fs::read_to_string(dir.join("HEAD"))
+                    .map(|s| s.trim().to_string())
+                    .map_err(|e| cleanup(e.into()))?;
+            } else if checkout {
+                std::fs::write(dir.join("HEAD"), format!("{}\n", meta.commit))
+                    .map_err(|e| cleanup(e.into()))?;
+                timed(r, &mut timings, "index", || {
+                    self.move_main_index(&mount, &dir.join("index"))
+                })
+                .map_err(cleanup)?;
+            } else {
+                for f in ["HEAD", "index"] {
+                    std::fs::copy(gen_dir.join(f), dir.join(f))
+                        .with_context(|| format!("copy {f} from {}", gen_dir.display()))
+                        .map_err(cleanup)?;
+                }
             }
             (meta, claimed, creating)
         };
@@ -168,7 +191,7 @@ impl Clove {
                 t
             });
             let mut t = vec![];
-            let a = if claimed {
+            let a = if claimed || checkout {
                 Ok(())
             } else {
                 timed(r, &mut t, "mount", || {
@@ -182,6 +205,11 @@ impl Clove {
 
         let result = (|| -> Result<()> {
             self.write_admin(&admin, &wt, &dir, &lock_reason(&name))?;
+            if checkout {
+                // A plain folder: `git worktree remove` can delete it as well as `trove rm`.
+                let _ = std::fs::remove_file(self.admin_dir(&admin).join("locked"));
+                timed(r, &mut timings, "tidy", || tidy_copy(&wt))?;
+            }
             timed(r, &mut timings, "checkout", || {
                 self.checkout(&wt, branch.as_deref(), &base, &golden.commit)
             })?;
@@ -238,6 +266,21 @@ impl Clove {
         let info = self.info(&name, false).map_err(cleanup)?;
         self.record_created(&meta);
         Ok(info)
+    }
+
+    /// Writes the main checkout's index for its copy at `wt`, with the copy's
+    /// stat data, so git doesn't read every file again. Falls back to the
+    /// index as is, which git then refreshes on its own.
+    fn move_main_index(&self, wt: &Path, out: &Path) -> Result<()> {
+        let src = self.common_dir.join("index");
+        let hash_len = match git::out(&self.root, &["rev-parse", "--show-object-format"]).as_deref() {
+            Ok("sha256") => 32,
+            _ => 20,
+        };
+        if crate::index_stat::move_index(&self.root, &src, wt, out, hash_len).is_err() {
+            std::fs::copy(&src, out).with_context(|| format!("copy {}", src.display()))?;
+        }
+        Ok(())
     }
 
     pub(super) fn request_staging(&self, id: &str) -> Result<PathBuf> {
@@ -336,6 +379,19 @@ impl Clove {
             (Some(b), Some(_)) => switch(&["--no-track", "-c", b, base]),
         }
     }
+}
+
+/// A copy of the main checkout carries whatever was going on there: edits to
+/// tracked files, new untracked files. A new clone starts from its commit
+/// alone; ignored files (dependencies, build output, `.env`) stay.
+fn tidy_copy(wt: &Path) -> Result<()> {
+    if !git::out(wt, &["status", "--porcelain", "--untracked-files=no"])?
+        .trim()
+        .is_empty()
+    {
+        git::run_ok(wt, &["reset", "--quiet", "--hard"])?;
+    }
+    git::run_ok(wt, &["clean", "-fdq"])
 }
 
 /// Inside a clone's state dir: locked by the process creating the clone.

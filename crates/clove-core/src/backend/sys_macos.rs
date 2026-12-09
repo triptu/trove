@@ -196,7 +196,21 @@ pub fn users(mount_point: &Path) -> Vec<VolumeUser> {
 pub fn users_of(mounts: &[PathBuf]) -> Vec<Vec<VolumeUser>> {
     let live: Vec<&PathBuf> = mounts.iter().filter(|m| is_mounted(m)).collect();
     if live.is_empty() {
-        return vec![vec![]; mounts.len()];
+        // Plain folders (checkout clones): processes working inside one.
+        let dirs: Vec<PathBuf> = mounts
+            .iter()
+            .map(|m| {
+                if m.is_dir() {
+                    m.canonicalize().unwrap_or_else(|_| m.clone())
+                } else {
+                    PathBuf::new()
+                }
+            })
+            .collect();
+        if dirs.iter().all(|d| d.as_os_str().is_empty()) {
+            return vec![vec![]; mounts.len()];
+        }
+        return cwd_users(&dirs);
     }
     // `-i` ORs with the mounts: listening sockets of every process come too,
     // and only those of a mount's users are kept.
@@ -216,6 +230,44 @@ pub fn users_of(mounts: &[PathBuf]) -> Vec<Vec<VolumeUser>> {
         &real,
         std::process::id() as i32,
     )
+}
+
+/// Processes whose working directory is inside one of `dirs` (empty paths
+/// match nothing). One lsof over every process's cwd: fast, unlike `+D`.
+fn cwd_users(dirs: &[PathBuf]) -> Vec<Vec<VolumeUser>> {
+    let mut out = vec![vec![]; dirs.len()];
+    let Ok(o) = Command::new("lsof")
+        .args(["-n", "-P", "-F", "pcn", "-d", "cwd"])
+        .output()
+    else {
+        return out;
+    };
+    let me = std::process::id() as i32;
+    let (mut pid, mut command) = (0, String::new());
+    for line in String::from_utf8_lossy(&o.stdout).lines() {
+        let Some((tag, v)) = line.split_at_checked(1) else {
+            continue;
+        };
+        match tag {
+            "p" => pid = v.parse().unwrap_or(0),
+            "c" => command = v.to_string(),
+            "n" if pid != 0 && pid != me && command != "lsof" => {
+                let at = Path::new(v);
+                if let Some(i) = dirs
+                    .iter()
+                    .position(|d| !d.as_os_str().is_empty() && at.starts_with(d))
+                {
+                    out[i].push(VolumeUser {
+                        pid,
+                        command: command.clone(),
+                        ports: vec![],
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+    out
 }
 
 /// lsof `-F pcftn` output, split by mount (longest path prefix wins).

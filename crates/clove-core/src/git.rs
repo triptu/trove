@@ -12,15 +12,27 @@ pub(crate) fn bin() -> &'static Path {
     BIN.get_or_init(|| resolve_bin().unwrap_or_else(|| PathBuf::from("git")))
 }
 
-fn resolve_bin() -> Option<PathBuf> {
-    if !cfg!(target_os = "macos") {
-        return None;
-    }
-    let first = std::env::split_paths(&std::env::var_os("PATH")?)
+/// The first `git` on PATH that isn't this program (trove answers as `git`
+/// when installed under that name; see the CLI's git shim).
+pub fn real_bin() -> Option<PathBuf> {
+    let me = std::env::current_exe().ok().and_then(|p| p.canonicalize().ok());
+    std::env::split_paths(&std::env::var_os("PATH")?)
         .map(|d| d.join("git"))
-        .find(|p| p.is_file())?;
-    if first != Path::new("/usr/bin/git") {
-        return None;
+        .filter(|p| p.is_file())
+        .find(|p| {
+            let c = p.canonicalize().ok();
+            (me.is_none() || c != me)
+                && !c
+                    .as_deref()
+                    .and_then(Path::file_name)
+                    .is_some_and(|n| n == "trove" || n == "trove-git")
+        })
+}
+
+fn resolve_bin() -> Option<PathBuf> {
+    let first = real_bin()?;
+    if !cfg!(target_os = "macos") || first != Path::new("/usr/bin/git") {
+        return Some(first);
     }
     let out = Command::new(&first).arg("--exec-path").output().ok()?;
     let dir = String::from_utf8(out.stdout).ok()?;

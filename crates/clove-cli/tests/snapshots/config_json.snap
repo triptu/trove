@@ -1,5 +1,6 @@
 ---
 source: crates/clove-cli/tests/cli.rs
+assertion_line: 352
 ---
 $ clove config --json
 exit: 0
@@ -7,6 +8,7 @@ exit: 0
 {
   "base": "origin/main",
   "clone_root": "[TMP]/app/clones",
+  "golden": "image",
   "image_size": "[SIZE]",
   "fetch": true,
   "fetch_interval": 300,

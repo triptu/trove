@@ -327,7 +327,9 @@ pub fn maybe_background_pr_check(c: &Clove) {
     if fresh || nothing {
         return;
     }
-    let Ok(exe) = std::env::current_exe() else { return };
+    let Ok(exe) = clove_core::service::cli_exe() else {
+        return;
+    };
     use std::os::unix::process::CommandExt;
     let _ = std::process::Command::new(exe)
         .arg("-C")

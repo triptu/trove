@@ -158,6 +158,7 @@ fn config() -> Config {
     Config {
         base: "origin/main".into(),
         clone_root: "/work/app.clove".into(),
+        golden: clove_core::config::Golden::Image,
         image_size: "300G".into(),
         fetch: true,
         fetch_interval: 300,

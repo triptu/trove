@@ -23,7 +23,7 @@ Agents: every command takes --json; `clove new --json` prints the path.";
 
 /// Copy-on-write git worktrees with dependencies already installed.
 #[derive(Parser)]
-#[command(name = "clove", version, about, after_help = AFTER_HELP, max_term_width = 100)]
+#[command(name = "trove", version, about, after_help = AFTER_HELP, max_term_width = 100)]
 pub struct Cli {
     /// Run as if started in <DIR>.
     #[arg(short = 'C', id = "chdir", global = true, value_name = "DIR")]

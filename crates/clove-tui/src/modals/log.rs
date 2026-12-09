@@ -175,6 +175,7 @@ pub fn draw(f: &mut Frame, app: &App, out: &mut Drawn, area: Rect, v: &RemovalsV
             By::AutoPrune => "auto-pruned",
             By::ClaudeHook => "by Claude",
             By::OpencodeHook => "by OpenCode",
+            By::Git => "by git",
         };
         let (name, t) = cut(&e.name, nw);
         tips.add(lines.len(), 3, t);
