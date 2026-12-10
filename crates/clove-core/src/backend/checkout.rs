@@ -116,19 +116,42 @@ pub(crate) fn delete_soon(l: &Layout, p: &Path) -> Result<()> {
     if std::fs::rename(p, &to).is_err() {
         return remove_tree(p);
     }
-    use std::os::unix::process::CommandExt;
-    let spawned = std::process::Command::new("/bin/rm")
-        .arg("-rf")
-        .arg(&to)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .process_group(0)
-        .spawn();
-    if spawned.is_err() {
+    if spawn_rm(&bin).is_err() {
         return remove_tree(&to);
     }
     Ok(())
+}
+
+/// Unlinks everything waiting in `bin` in one detached `rm`. It runs in its
+/// own session, so whatever started trove (an agent's command, a hook) can
+/// end, and be killed with its whole process group, without stopping it.
+/// Leftovers from an `rm` that died anyway go along with the next one.
+fn spawn_rm(bin: &Path) -> std::io::Result<()> {
+    let waiting: Vec<PathBuf> = std::fs::read_dir(bin)?.flatten().map(|e| e.path()).collect();
+    if waiting.is_empty() {
+        return Ok(());
+    }
+    use std::os::unix::process::CommandExt;
+    let mut cmd = std::process::Command::new("/bin/rm");
+    cmd.arg("-rf")
+        .args(&waiting)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    // SAFETY: setsid is async-signal-safe and touches no memory.
+    unsafe {
+        cmd.pre_exec(|| {
+            libc::setsid();
+            Ok(())
+        });
+    }
+    cmd.spawn().map(|_| ())
+}
+
+/// Restarts deletes an earlier `rm` left unfinished (it was killed, or the
+/// machine restarted). Cheap when there are none.
+pub(crate) fn resume_deletes(l: &Layout) {
+    let _ = spawn_rm(&store_dir(l).join("deleting"));
 }
 
 fn remove_tree(p: &Path) -> Result<()> {
@@ -327,6 +350,7 @@ impl Store for Checkout {
     /// Cheap, under the repo lock: the copy itself is made by `spare_attach`,
     /// outside it, since a big checkout takes many seconds to clone.
     fn spare_create(&self, l: &Layout, _g: u32) -> Result<bool> {
+        resume_deletes(l);
         std::fs::create_dir_all(l.spare_dir())?;
         Ok(true)
     }
