@@ -1,6 +1,6 @@
 //! Mounting and unmounting one clone, and what has to stop first.
 
-use super::registration::lock_reason;
+use super::registration::lock_clone;
 use crate::backend;
 use crate::git;
 use crate::repo::Clove;
@@ -20,7 +20,7 @@ impl Clove {
         let _ = self.write_clone_env(&meta.path, name);
         let admin = self.clone_admin(name);
         if admin.exists() {
-            let _ = std::fs::write(admin.join("locked"), lock_reason(name));
+            let _ = lock_clone(&admin, &meta.path, name);
             // A clone restored under another name while unmounted still points at the old one.
             let want = format!("gitdir: {}\n", admin.display());
             if std::fs::read_to_string(meta.path.join(".git")).is_ok_and(|s| s != want) {

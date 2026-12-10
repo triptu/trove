@@ -44,7 +44,7 @@ pub use inflight::{
 };
 pub(crate) use mount::stop_daemons;
 pub use progress::{Outcome as RefreshOutcome, RefreshRun, RefreshStep, StepState as RefreshStepState};
-pub(crate) use registration::{admin_registration_matches, drop_admin_registration, lock_reason};
+pub(crate) use registration::{admin_registration_matches, drop_admin_registration, lock_clone, lock_reason};
 pub(crate) use remove::kept_branch;
 pub use remove::{PENDING_FILE, Removal, RemoveOptions};
 pub use status::{BranchCandidate, Freshness, GoldenStatus, RepoStatus, RepoSummary};

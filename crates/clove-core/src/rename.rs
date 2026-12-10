@@ -8,7 +8,7 @@
 
 use crate::events::{Event, Reporter};
 use crate::git;
-use crate::ops::{admin_registration_matches, lock_reason, stop_daemons};
+use crate::ops::{admin_registration_matches, stop_daemons};
 use crate::repo::{CloneInfo, CloneMeta, Clove, read_json, sanitize_name, write_json};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
@@ -449,7 +449,7 @@ impl Clove {
 /// `git worktree move` would, and names the clone in the lock reason.
 pub(crate) fn link_admin(admin: &Path, wt: &Path, name: &str) -> Result<()> {
     std::fs::write(admin.join("gitdir"), format!("{}\n", wt.join(".git").display()))?;
-    std::fs::write(admin.join("locked"), lock_reason(name))?;
+    crate::ops::lock_clone(admin, wt, name)?;
     crate::util::write_atomic(
         &wt.join(".git"),
         format!("gitdir: {}\n", admin.display()).as_bytes(),

@@ -144,6 +144,10 @@ fn clones_of_the_main_checkout() {
     let list = sh(&root, "git worktree list --porcelain");
     assert!(list.contains(&format!("worktree {}", wt.display())), "{list}");
     assert!(!list.contains("locked"), "{list}");
+    // Mounting (the service does it at login) leaves it unlocked too.
+    c.mount(&info.name).unwrap();
+    let list = sh(&root, "git worktree list --porcelain");
+    assert!(!list.contains("locked"), "{list}");
 
     // Uncommitted work refuses a plain remove.
     std::fs::write(wt.join("wip.txt"), "wip\n").unwrap();

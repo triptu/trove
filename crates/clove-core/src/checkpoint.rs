@@ -19,7 +19,7 @@
 
 use crate::events::{Reporter, Timing, timed};
 use crate::git;
-use crate::ops::{drop_admin_registration, lock_reason, stop_daemons};
+use crate::ops::{drop_admin_registration, stop_daemons};
 use crate::repo::{CloneInfo, CloneMeta, Clove, read_json, sanitize_name, write_json};
 use crate::util::{now_unix, write_atomic};
 use anyhow::{Context, Result, bail};
@@ -457,7 +457,7 @@ impl Clove {
         let dir = self.clone_admin(&p.name);
         std::fs::write(dir.join("gitdir"), format!("{}\n", p.wt.join(".git").display()))?;
         std::fs::write(dir.join("commondir"), "../..\n")?;
-        std::fs::write(dir.join("locked"), lock_reason(&p.name))?;
+        crate::ops::lock_clone(&dir, &p.wt, &p.name)?;
         write_atomic(
             &p.wt.join(".git"),
             format!("gitdir: {}\n", dir.display()).as_bytes(),

@@ -75,6 +75,21 @@ pub(super) fn remove_reservation_dir(path: &Path) -> Result<()> {
     }
 }
 
+/// Locks clone `name`'s registration when its worktree sits on a volume of
+/// its own (a disk image, a btrfs subvolume), which git can't delete. A clone
+/// in a plain folder (the checkout backend) stays unlocked, so `git worktree
+/// remove` works on it; a lock this left there earlier is lifted.
+pub(crate) fn lock_clone(admin: &Path, wt: &Path, name: &str) -> Result<()> {
+    let own_volume = cfg!(target_os = "linux") || wt.parent().is_some_and(crate::backend::is_mounted);
+    let lock = admin.join("locked");
+    if own_volume {
+        std::fs::write(&lock, lock_reason(name))?;
+    } else if std::fs::read_to_string(&lock).is_ok_and(|r| r.starts_with("clove clone:")) {
+        std::fs::remove_file(&lock)?;
+    }
+    Ok(())
+}
+
 /// The lock reason git prints when something tries `git worktree remove` on a
 /// clone: it names the command that works.
 pub(crate) fn lock_reason(name: &str) -> String {
