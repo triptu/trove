@@ -1,0 +1,43 @@
+name: trove-release
+# Push a tag like trove-v0.2.0: builds trove and trove-git for both Mac
+# architectures on a GitHub runner and publishes them as a release. The asset
+# names carry no version, so releases/latest/download/<asset> always points at
+# the newest one. The binaries keep the linker's ad-hoc signature: fetched with
+# curl they carry no quarantine flag, so Gatekeeper lets them run.
+#
+# clove's own release.yml (tags v*) needs upstream's runners and secrets; never
+# push a v* tag here.
+on:
+  push:
+    tags: ["trove-v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+      - name: Stamp the tag's version
+        run: scripts/ci/set-version.sh "${GITHUB_REF_NAME#trove-}"
+      - name: Build and package
+        run: |
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            cargo build --release --locked -p clove-cli --target "$target"
+            name="trove-$target"
+            mkdir "$name"
+            cp "target/$target/release/trove" "target/$target/release/trove-git" LICENSE README.md "$name/"
+            tar -czf "$name.tar.gz" "$name"
+            shasum -a 256 "$name.tar.gz" >> checksums.txt
+          done
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" \
+            --title "$GITHUB_REF_NAME" --generate-notes --latest \
+            trove-*.tar.gz checksums.txt
