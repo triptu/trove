@@ -348,6 +348,8 @@ impl Clove {
                 {
                     let _lock = self.lock()?;
                     self.set_current_generation(next)?;
+                    // The regular moment to drop records of clones a tool deleted by hand.
+                    self.forget_gone_clones();
                 }
                 self.prune_generations(self.store()?, next);
                 self.clear_cancelled();

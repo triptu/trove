@@ -20,6 +20,32 @@ impl Clove {
         None
     }
 
+    /// Clones an outside tool deleted whole: the folder is gone and so is the
+    /// git registration (T3 deletes a worktree's files itself). Only where the
+    /// folder is the clone, so there is nothing left that could hold work.
+    pub(super) fn gone_clones(&self) -> Vec<String> {
+        if !self.golden_is_checkout() {
+            return vec![];
+        }
+        let mut gone = self.clone_names().unwrap_or_default();
+        gone.retain(|n| {
+            matches!(self.clone_meta(n), Ok(Some(meta)) if !meta.path.exists())
+                && !self.clone_admin(n).exists()
+                && !self.clone_in_progress(n)
+        });
+        gone
+    }
+
+    /// Drops the records of [`Clove::gone_clones`]. The caller holds the repo lock.
+    pub(super) fn forget_gone_clones(&self) -> Vec<String> {
+        let mut gone = self.gone_clones();
+        gone.retain(|n| {
+            self.forget_checkpoints(n);
+            std::fs::remove_dir_all(self.clone_dir(n)).is_ok()
+        });
+        gone
+    }
+
     /// Puts back what [`Clove::clone_issue`] finds missing, so the clone can be
     /// inspected again. Git's own copy of HEAD went with a deleted registration:
     /// the new one is on the clone's branch, or when detached the commit it was
@@ -109,8 +135,18 @@ impl Clove {
         } else {
             _lock
         };
+        let gone = if apply {
+            self.forget_gone_clones()
+        } else {
+            self.gone_clones()
+        };
+        for n in &gone {
+            actions.push(format!(
+                "forget clone {n}: its folder and git registration were deleted outside clove"
+            ));
+        }
         // Clones an outside tool broke: worktree deleted, or unregistered.
-        for n in &names {
+        for n in names.iter().filter(|n| !gone.contains(n)) {
             let Ok(Some(meta)) = self.clone_meta(n) else {
                 continue;
             };

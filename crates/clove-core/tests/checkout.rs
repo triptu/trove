@@ -260,6 +260,29 @@ fn clones_of_the_main_checkout() {
     assert_eq!(sh(&det, "git rev-parse HEAD"), at);
     assert_eq!(sh(&det, "git branch --show-current"), "");
 
+    // A tool that deletes a clone's folder itself and prunes git leaves only
+    // trove's record: gc lists it, and the next refresh forgets it.
+    let lost = c
+        .new_clone(
+            &NewOptions {
+                branch: Some("lost".into()),
+                ..Default::default()
+            },
+            &Silent,
+        )
+        .unwrap();
+    std::fs::remove_dir_all(&lost.path).unwrap();
+    sh(&root, "git worktree prune");
+    assert!(c.clone_names().unwrap().contains(&lost.name));
+    let want = format!(
+        "forget clone {}: its folder and git registration were deleted outside clove",
+        lost.name
+    );
+    assert!(c.gc(false).unwrap().contains(&want));
+    assert!(c.clone_names().unwrap().contains(&lost.name), "a dry run changes nothing");
+    c.refresh(&Silent).unwrap();
+    assert!(!c.clone_names().unwrap().contains(&lost.name));
+
     // Removing trove from the repo, every clone with it, leaves every other
     // worktree registered.
     c.deinit_all(true, &Silent).unwrap();
