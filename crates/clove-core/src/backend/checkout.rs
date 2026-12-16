@@ -117,7 +117,7 @@ pub(crate) fn delete_soon(l: &Layout, p: &Path) -> Result<()> {
     if std::fs::rename(p, &to).is_err() {
         return remove_tree(p);
     }
-    if start_deleter(&bin, DELETER, quiet(&bin)).is_err() {
+    if start_deleter(&bin, DELETER).is_err() {
         return remove_tree(&to);
     }
     Ok(())
@@ -137,27 +137,28 @@ pub(crate) enum Deleter {
 /// Unlinks the trees waiting in `$0`, one after the other, and looks again
 /// for ones that arrived meanwhile. Ends after a pass that removed nothing:
 /// the folder is empty, or what is left cannot be removed.
+///
+/// Each tree goes in macOS's background band (efficiency cores, throttled
+/// disk access), so a big delete takes longer and the fans stay off. Before
+/// each tree it looks at the free space again: under `URGENT_FREE_KB`, or with
+/// TROVE_DELETE_FAST set, the tree goes at full speed, because the disk needs
+/// the room more than the machine needs the quiet.
 const DELETER: &str = r#"
+quiet() {
+  [ -z "$TROVE_DELETE_FAST" ] || return 1
+  free=$(/bin/df -k "$0" | /usr/bin/awk 'NR==2 {print $4}')
+  [ "${free:-0}" -ge "${URGENT_FREE_KB:-8388608}" ]
+}
 while :; do
   removed=0
   for d in "$0"/*; do
     [ -e "$d" ] || [ -L "$d" ] || continue
-    /bin/rm -rf "$d"
+    if quiet; then /usr/sbin/taskpolicy -b ${RM:-/bin/rm} -rf "$d"; else ${RM:-/bin/rm} -rf "$d"; fi
     [ -e "$d" ] || [ -L "$d" ] || removed=1
   done
   [ "$removed" = 1 ] || exit 0
 done
 "#;
-
-/// Free space under which deletes run at full speed: the disk needs the room
-/// more than the machine needs the quiet.
-const URGENT_FREE: u64 = 8 << 30;
-
-/// Whether the deleter should run in the background band.
-fn quiet(bin: &Path) -> bool {
-    std::env::var_os("TROVE_DELETE_FAST").is_none()
-        && crate::util::disk_space(bin).is_none_or(|(free, _)| free >= URGENT_FREE)
-}
 
 /// The lock the one deleter of `bin` holds for as long as it runs.
 fn deleter_lock(bin: &Path) -> PathBuf {
@@ -170,9 +171,8 @@ fn deleter_lock(bin: &Path) -> PathBuf {
 ///
 /// It runs in its own session, so whatever started trove (an agent's command,
 /// a hook) can end, and be killed with its whole process group, without
-/// stopping it. `quiet` puts it in macOS's background band: efficiency cores
-/// and throttled disk access, so a big delete takes longer and the fans stay off.
-fn start_deleter(bin: &Path, script: &str, quiet: bool) -> std::io::Result<Deleter> {
+/// stopping it.
+fn start_deleter(bin: &Path, script: &str) -> std::io::Result<Deleter> {
     use std::os::fd::AsRawFd;
     use std::os::unix::process::CommandExt;
     // Dot files are not ours: Finder leaves a .DS_Store in a folder it showed.
@@ -199,15 +199,12 @@ fn start_deleter(bin: &Path, script: &str, quiet: bool) -> std::io::Result<Delet
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
-    // SAFETY: setsid, fcntl and setpriority are async-signal-safe and touch no memory.
+    // SAFETY: setsid and fcntl are async-signal-safe and touch no memory.
     unsafe {
         cmd.pre_exec(move || {
             libc::setsid();
             // The deleter keeps the lock: it is released when its last process ends.
             libc::fcntl(fd, libc::F_SETFD, 0);
-            if quiet {
-                libc::setpriority(libc::PRIO_DARWIN_PROCESS, 0, libc::PRIO_DARWIN_BG);
-            }
             Ok(())
         });
     }
@@ -218,8 +215,7 @@ fn start_deleter(bin: &Path, script: &str, quiet: bool) -> std::io::Result<Delet
 /// machine restarted, or a tree arrived as it ended). Cheap when there are
 /// none, and when one is running.
 pub(crate) fn resume_deletes(l: &Layout) {
-    let bin = store_dir(l).join("deleting");
-    let _ = start_deleter(&bin, DELETER, quiet(&bin));
+    let _ = start_deleter(&store_dir(l).join("deleting"), DELETER);
 }
 
 fn remove_tree(p: &Path) -> Result<()> {
@@ -535,22 +531,12 @@ mod deleter_tests {
         format!("until [ -e \"$0/../go\" ]; do [ -d \"$0\" ] || exit 0; sleep 0.02; done\n{DELETER}")
     }
 
-    /// macOS runs the background band at priority 4, and tells only the
-    /// process itself through getpriority, so this asks ps.
-    fn background(pid: u32) -> bool {
-        let out = std::process::Command::new("/bin/ps")
-            .args(["-o", "pri=", "-p", &pid.to_string()])
-            .output()
-            .unwrap();
-        String::from_utf8_lossy(&out.stdout).trim() == "4"
-    }
-
     #[test]
     fn nothing_waiting_starts_nothing() {
         let (_t, bin) = bin_with(&[]);
         std::fs::create_dir_all(&bin).unwrap();
         std::fs::write(bin.join(".DS_Store"), "finder").unwrap();
-        assert_eq!(start_deleter(&bin, DELETER, true).unwrap(), Deleter::Idle);
+        assert_eq!(start_deleter(&bin, DELETER).unwrap(), Deleter::Idle);
         assert!(!deleter_lock(&bin).exists());
     }
 
@@ -560,14 +546,14 @@ mod deleter_tests {
         // The first waits for `go`, so the test decides when it starts unlinking.
         let script = held_back();
         assert!(matches!(
-            start_deleter(&bin, &script, true).unwrap(),
+            start_deleter(&bin, &script).unwrap(),
             Deleter::Started(_)
         ));
         // A tree that arrives while it runs starts no second one.
         let late = bin.join("b/src");
         std::fs::create_dir_all(&late).unwrap();
         std::fs::write(late.join("main.rs"), "x").unwrap();
-        assert_eq!(start_deleter(&bin, DELETER, true).unwrap(), Deleter::Running);
+        assert_eq!(start_deleter(&bin, DELETER).unwrap(), Deleter::Running);
         assert_eq!(left(&bin), ["a", "b"]);
 
         std::fs::write(bin.parent().unwrap().join("go"), "").unwrap();
@@ -576,7 +562,7 @@ mod deleter_tests {
         // With the lock free again, the next request starts one.
         std::fs::create_dir_all(bin.join("c")).unwrap();
         assert!(matches!(
-            start_deleter(&bin, DELETER, true).unwrap(),
+            start_deleter(&bin, DELETER).unwrap(),
             Deleter::Started(_)
         ));
         ended(&bin);
@@ -584,16 +570,35 @@ mod deleter_tests {
     }
 
     #[test]
-    fn runs_in_the_background_band_unless_told_not_to() {
-        for quiet in [true, false] {
-            let (_t, bin) = bin_with(&["a"]);
-            let script = held_back();
-            let Deleter::Started(pid) = start_deleter(&bin, &script, quiet).unwrap() else {
-                panic!("not started");
-            };
-            assert_eq!(background(pid), quiet);
-            std::fs::write(bin.parent().unwrap().join("go"), "").unwrap();
+    fn a_tree_goes_in_the_background_band_unless_the_disk_is_low() {
+        use std::os::unix::fs::PermissionsExt;
+        // An rm that notes the priority it runs at, then removes.
+        let (t, bin) = bin_with(&[]);
+        let noted = t.path().join("pri");
+        let rm = t.path().join("rm");
+        std::fs::write(
+            &rm,
+            format!(
+                "#!/bin/sh\n/bin/ps -o pri= -p $$ >> {}\nexec /bin/rm \"$@\"\n",
+                noted.display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&rm, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // Free space is never under 0 KB and always under 2^62 KB.
+        for (urgent_under_kb, quiet) in [("0", true), ("4611686018427387904", false)] {
+            std::fs::create_dir_all(bin.join("a/src")).unwrap();
+            let script = format!("RM={}\nURGENT_FREE_KB={urgent_under_kb}\n{DELETER}", rm.display());
+            assert!(matches!(
+                start_deleter(&bin, &script).unwrap(),
+                Deleter::Started(_)
+            ));
             ended(&bin);
+            assert!(left(&bin).is_empty());
+            let pri = std::fs::read_to_string(&noted).unwrap();
+            // macOS runs the background band at priority 4.
+            assert_eq!(pri.trim() == "4", quiet, "priority {pri}");
+            std::fs::remove_file(&noted).unwrap();
         }
     }
 
@@ -605,14 +610,14 @@ mod deleter_tests {
         let mode = |m| std::fs::set_permissions(&held, std::fs::Permissions::from_mode(m)).unwrap();
         mode(0o555);
         assert!(matches!(
-            start_deleter(&bin, DELETER, true).unwrap(),
+            start_deleter(&bin, DELETER).unwrap(),
             Deleter::Started(_)
         ));
         ended(&bin);
         assert_eq!(left(&bin), ["stuck"]);
         // Once it can be removed, the next one takes it.
         mode(0o755);
-        start_deleter(&bin, DELETER, true).unwrap();
+        start_deleter(&bin, DELETER).unwrap();
         ended(&bin);
         assert!(left(&bin).is_empty());
     }
