@@ -533,6 +533,17 @@ mod deleter_tests {
         format!("until [ -e \"$0/../go\" ]; do [ -d \"$0\" ] || exit 0; sleep 0.02; done\n{DELETER}")
     }
 
+    /// Starts the deleter. Tests run side by side, and a process another one
+    /// forks holds a copy of every open file until it execs, this folder's lock
+    /// among them: for that instant the lock looks taken, so this asks again.
+    fn started(bin: &Path, script: &str) {
+        let until = Instant::now() + Duration::from_secs(20);
+        while !matches!(start_deleter(bin, script).unwrap(), Deleter::Started(_)) {
+            assert!(Instant::now() < until, "the deleter never started");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
     #[test]
     fn nothing_waiting_starts_nothing() {
         let (_t, bin) = bin_with(&[]);
@@ -547,10 +558,7 @@ mod deleter_tests {
         let (_t, bin) = bin_with(&["a"]);
         // The first waits for `go`, so the test decides when it starts unlinking.
         let script = held_back();
-        assert!(matches!(
-            start_deleter(&bin, &script).unwrap(),
-            Deleter::Started(_)
-        ));
+        started(&bin, &script);
         // A tree that arrives while it runs starts no second one.
         let late = bin.join("b/src");
         std::fs::create_dir_all(&late).unwrap();
@@ -563,10 +571,7 @@ mod deleter_tests {
         assert!(left(&bin).is_empty(), "{:?}", left(&bin));
         // With the lock free again, the next request starts one.
         std::fs::create_dir_all(bin.join("c")).unwrap();
-        assert!(matches!(
-            start_deleter(&bin, DELETER).unwrap(),
-            Deleter::Started(_)
-        ));
+        started(&bin, DELETER);
         ended(&bin);
         assert!(left(&bin).is_empty());
     }
@@ -591,10 +596,7 @@ mod deleter_tests {
         for (urgent_under_kb, quiet) in [("0", true), ("4611686018427387904", false)] {
             std::fs::create_dir_all(bin.join("a/src")).unwrap();
             let script = format!("RM={}\nURGENT_FREE_KB={urgent_under_kb}\n{DELETER}", rm.display());
-            assert!(matches!(
-                start_deleter(&bin, &script).unwrap(),
-                Deleter::Started(_)
-            ));
+            started(&bin, &script);
             ended(&bin);
             assert!(left(&bin).is_empty());
             let pri = std::fs::read_to_string(&noted).unwrap();
@@ -611,15 +613,12 @@ mod deleter_tests {
         let held = bin.join("stuck/node_modules");
         let mode = |m| std::fs::set_permissions(&held, std::fs::Permissions::from_mode(m)).unwrap();
         mode(0o555);
-        assert!(matches!(
-            start_deleter(&bin, DELETER).unwrap(),
-            Deleter::Started(_)
-        ));
+        started(&bin, DELETER);
         ended(&bin);
         assert_eq!(left(&bin), ["stuck"]);
         // Once it can be removed, the next one takes it.
         mode(0o755);
-        start_deleter(&bin, DELETER).unwrap();
+        started(&bin, DELETER);
         ended(&bin);
         assert!(left(&bin).is_empty());
     }
