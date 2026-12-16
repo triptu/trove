@@ -138,8 +138,10 @@ pub(crate) enum Deleter {
 /// for ones that arrived meanwhile. Ends after a pass that removed nothing:
 /// the folder is empty, or what is left cannot be removed.
 ///
-/// Each tree goes in macOS's background band (efficiency cores, throttled
-/// disk access), so a big delete takes longer and the fans stay off. Before
+/// Each tree goes at macOS's utility priority: it gives way to whatever the
+/// user and other agents run, and takes about twice as long (measured: 90 s
+/// against 44 s for a 370,000-entry node_modules). The background band below
+/// it is no use here: the same tree took 37 minutes on a busy machine. Before
 /// each tree it looks at the free space again: under `URGENT_FREE_KB`, or with
 /// TROVE_DELETE_FAST set, the tree goes at full speed, because the disk needs
 /// the room more than the machine needs the quiet.
@@ -153,7 +155,7 @@ while :; do
   removed=0
   for d in "$0"/*; do
     [ -e "$d" ] || [ -L "$d" ] || continue
-    if quiet; then /usr/sbin/taskpolicy -b ${RM:-/bin/rm} -rf "$d"; else ${RM:-/bin/rm} -rf "$d"; fi
+    if quiet; then /usr/sbin/taskpolicy -c utility ${RM:-/bin/rm} -rf "$d"; else ${RM:-/bin/rm} -rf "$d"; fi
     [ -e "$d" ] || [ -L "$d" ] || removed=1
   done
   [ "$removed" = 1 ] || exit 0
@@ -570,7 +572,7 @@ mod deleter_tests {
     }
 
     #[test]
-    fn a_tree_goes_in_the_background_band_unless_the_disk_is_low() {
+    fn a_tree_goes_at_utility_priority_unless_the_disk_is_low() {
         use std::os::unix::fs::PermissionsExt;
         // An rm that notes the priority it runs at, then removes.
         let (t, bin) = bin_with(&[]);
@@ -596,8 +598,8 @@ mod deleter_tests {
             ended(&bin);
             assert!(left(&bin).is_empty());
             let pri = std::fs::read_to_string(&noted).unwrap();
-            // macOS runs the background band at priority 4.
-            assert_eq!(pri.trim() == "4", quiet, "priority {pri}");
+            // macOS runs utility work at priority 20 and the default at 31.
+            assert_eq!(pri.trim() == "20", quiet, "priority {pri}");
             std::fs::remove_file(&noted).unwrap();
         }
     }
