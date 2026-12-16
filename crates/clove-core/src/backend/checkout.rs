@@ -528,6 +528,13 @@ mod deleter_tests {
         }
     }
 
+    /// The deleter, waiting for a `go` file beside the folder before it starts,
+    /// so a test decides when it unlinks. It ends by itself when the folder is
+    /// gone, so a failed test leaves no process behind.
+    fn held_back() -> String {
+        format!("until [ -e \"$0/../go\" ]; do [ -d \"$0\" ] || exit 0; sleep 0.02; done\n{DELETER}")
+    }
+
     /// macOS runs the background band at priority 4, and tells only the
     /// process itself through getpriority, so this asks ps.
     fn background(pid: u32) -> bool {
@@ -551,7 +558,7 @@ mod deleter_tests {
     fn one_deleter_at_a_time_and_it_takes_late_arrivals() {
         let (_t, bin) = bin_with(&["a"]);
         // The first waits for `go`, so the test decides when it starts unlinking.
-        let script = format!("until [ -e \"$0/../go\" ]; do sleep 0.02; done\n{DELETER}");
+        let script = held_back();
         assert!(matches!(
             start_deleter(&bin, &script, true).unwrap(),
             Deleter::Started(_)
@@ -580,7 +587,7 @@ mod deleter_tests {
     fn runs_in_the_background_band_unless_told_not_to() {
         for quiet in [true, false] {
             let (_t, bin) = bin_with(&["a"]);
-            let script = format!("until [ -e \"$0/../go\" ]; do sleep 0.02; done\n{DELETER}");
+            let script = held_back();
             let Deleter::Started(pid) = start_deleter(&bin, &script, quiet).unwrap() else {
                 panic!("not started");
             };
