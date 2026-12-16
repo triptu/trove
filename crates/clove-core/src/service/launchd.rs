@@ -3,7 +3,7 @@
 use super::{DEFAULT_EVERY, watch_paths};
 use crate::util::home;
 use anyhow::{Context, Result};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const MOUNT: &str = "dev.trove.mount";
@@ -70,6 +70,29 @@ fn launchctl(args: &[&str]) {
     let _ = Command::new("launchctl").args(args).output();
 }
 
+/// Loads an agent, retrying while launchd still tears down the copy `bootout`
+/// just stopped: that finishes after `bootout` returns, and a `bootstrap` in
+/// the meantime fails, leaving the agent unloaded until the next login.
+fn bootstrap(label: &str, plist: &Path) {
+    if crate::util::env_flag("CLOVE_SERVICE_DRY_RUN") {
+        return;
+    }
+    let domain = format!("gui/{}", uid());
+    for _ in 0..20 {
+        let _ = Command::new("launchctl")
+            .args(["bootstrap", &domain, &plist.to_string_lossy()])
+            .output();
+        let loaded = Command::new("launchctl")
+            .args(["print", &format!("{domain}/{label}")])
+            .output()
+            .is_ok_and(|o| o.status.success());
+        if loaded {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+}
+
 fn uid() -> String {
     // SAFETY: getuid has no preconditions.
     unsafe { libc::getuid() }.to_string()
@@ -113,7 +136,7 @@ pub fn install(every: u64) -> Result<Vec<PathBuf>> {
         std::fs::create_dir_all(p.parent().context("LaunchAgents")?)?;
         launchctl(&["bootout", &format!("gui/{}/{label}", uid())]);
         std::fs::write(&p, body)?;
-        launchctl(&["bootstrap", &format!("gui/{}", uid()), &p.to_string_lossy()]);
+        bootstrap(label, &p);
         written.push(p);
     }
     Ok(written)
