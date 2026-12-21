@@ -528,7 +528,7 @@ dependencies = [
 
 [[package]]
 name = "clove-api"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "anyhow",
  "clove-core",
@@ -539,7 +539,7 @@ dependencies = [
 
 [[package]]
 name = "clove-core"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "anyhow",
  "libc",
