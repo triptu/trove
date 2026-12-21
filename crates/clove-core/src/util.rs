@@ -4,14 +4,19 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+/// <sys/clonefile.h>; libc doesn't export it.
+#[cfg(target_os = "macos")]
+const CLONE_NOFOLLOW: u32 = 0x0001;
+
 /// Copy-on-write clone of a single file (or directory) with `clonefile(2)`.
 /// O(1) for a file, which is the whole point: an image clone costs one syscall.
 #[cfg(target_os = "macos")]
 pub(crate) fn clonefile(src: &Path, dst: &Path) -> Result<()> {
     let s = CString::new(src.as_os_str().as_bytes())?;
     let d = CString::new(dst.as_os_str().as_bytes())?;
+    // CLONE_NOFOLLOW: a symlink is cloned as the link, not as what it points to.
     // SAFETY: both pointers are valid NUL-terminated strings for the call.
-    let rc = unsafe { libc::clonefile(s.as_ptr(), d.as_ptr(), 0) };
+    let rc = unsafe { libc::clonefile(s.as_ptr(), d.as_ptr(), CLONE_NOFOLLOW) };
     if rc != 0 {
         let err = std::io::Error::last_os_error();
         bail!(

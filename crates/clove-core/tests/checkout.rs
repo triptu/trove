@@ -169,6 +169,37 @@ fn clones_of_the_main_checkout() {
     assert_eq!(std::fs::read_to_string(wt.join("wip.txt")).unwrap(), "wip\n");
     assert_eq!(sh(wt, "git branch --show-current"), "feat/x");
 
+    // Removed for good, a clone waits to become the next one, instead of being
+    // deleted file by file; the next comes out as a fresh clone would.
+    c.remove(
+        &info.name,
+        &RemoveOptions {
+            force: true,
+            purge: true,
+            ..Default::default()
+        },
+        &Silent,
+    )
+    .unwrap();
+    let pool = t.join("clones/.trove/recycle");
+    assert_eq!(std::fs::read_dir(&pool).unwrap().count(), 1, "kept for reuse");
+    let next = c
+        .new_clone(
+            &NewOptions {
+                branch: Some("feat/y".into()),
+                fetch: Some(false),
+                ..Default::default()
+            },
+            &Silent,
+        )
+        .unwrap();
+    assert_eq!(std::fs::read_dir(&pool).unwrap().count(), 0, "reused");
+    assert_eq!(sh(&next.path, "git branch --show-current"), "feat/y");
+    assert_eq!(sh(&next.path, "git status --porcelain"), "");
+    assert!(!next.path.join("wip.txt").exists(), "the last user's files are gone");
+    assert_eq!(std::fs::read_to_string(next.path.join(".env")).unwrap(), "SECRET=1\n");
+    assert_eq!(std::fs::read_to_string(next.path.join("deps/installed")).unwrap(), "v2\n");
+
     // Refresh leaves a main checkout with changes alone...
     let before = sh(&root, "git rev-parse HEAD");
     c.refresh(&Silent).unwrap();

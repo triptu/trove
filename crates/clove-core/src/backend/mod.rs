@@ -10,6 +10,8 @@
 pub(crate) mod btrfs;
 #[cfg(target_os = "macos")]
 pub(crate) mod checkout;
+#[cfg(target_os = "macos")]
+pub(crate) mod recycle;
 #[cfg(test)]
 pub(crate) mod dir;
 #[cfg(target_os = "macos")]

@@ -9,6 +9,7 @@
 //! `rename` can't cross volumes.
 
 use super::Store;
+use super::recycle;
 use crate::layout::Layout;
 use crate::util::clonefile;
 use anyhow::{Context, Result, bail};
@@ -72,7 +73,7 @@ pub(crate) fn clone_checkout(src: &Path, dst: &Path, clone_root: &Path) -> Resul
     clone_entries(&canon(src), dst, &skip, true)
 }
 
-fn clone_entries(src: &Path, dst: &Path, skip: &Path, top: bool) -> Result<()> {
+pub(crate) fn clone_entries(src: &Path, dst: &Path, skip: &Path, top: bool) -> Result<()> {
     for e in std::fs::read_dir(src).with_context(|| format!("read {}", src.display()))? {
         let e = e?;
         let (from, to) = (e.path(), dst.join(e.file_name()));
@@ -87,6 +88,19 @@ fn clone_entries(src: &Path, dst: &Path, skip: &Path, top: bool) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// A new copy of the main checkout at `mount`: a retired clone brought up to
+/// date when there is one (see [`recycle`]), else a fresh clone. An empty
+/// folder at `mount` is fine for either.
+fn new_copy(l: &Layout, mount: &Path) -> Result<()> {
+    if mount.is_dir() && std::fs::read_dir(mount)?.next().is_none() {
+        std::fs::remove_dir(mount)?;
+    }
+    if !mount.exists() && recycle::reuse(l, &l.source, mount, &l.clone_root()) {
+        return Ok(());
+    }
+    clone_checkout(&l.source, mount, &l.clone_root())
 }
 
 /// A copy of the folder `src`, `.git` file included, at `dst`.
@@ -280,7 +294,7 @@ impl Store for Checkout {
     }
 
     fn clone_create(&self, l: &Layout, _g: u32, _name: &str, mount: &Path) -> Result<()> {
-        clone_checkout(&l.source, mount, &l.clone_root())
+        new_copy(l, mount)
     }
 
     fn clone_attach(&self, _l: &Layout, _name: &str, mount: &Path) -> Result<()> {
@@ -295,7 +309,7 @@ impl Store for Checkout {
     }
 
     fn clone_delete(&self, l: &Layout, _name: &str, mount: &Path) -> Result<()> {
-        delete_soon(l, mount)
+        recycle::retire(l, mount)
     }
 
     fn clone_attached(&self, _l: &Layout, _name: &str, mount: &Path) -> bool {
@@ -334,7 +348,7 @@ impl Store for Checkout {
     }
 
     fn trash_delete(&self, l: &Layout, id: &str) -> Result<()> {
-        delete_soon(l, &trash_tree(l, id))?;
+        recycle::retire(l, &trash_tree(l, id))?;
         delete_soon(l, &trash_checkpoints(l, id))
     }
 
@@ -429,7 +443,7 @@ impl Store for Checkout {
         let staged = dir.join("index.new");
         std::fs::copy(l.source.join(".git/index"), &staged).context("snapshot the main checkout's index")?;
         delete_soon(l, &mount)?;
-        clone_checkout(&l.source, &mount, &l.clone_root())?;
+        new_copy(l, &mount)?;
         let hash_len = match crate::git::out(&l.source, &["rev-parse", "--show-object-format"]).as_deref() {
             Ok("sha256") => 32,
             _ => 20,
@@ -469,7 +483,7 @@ impl Store for Checkout {
         for f in [SPARE_HEAD, SPARE_INDEX] {
             let _ = std::fs::remove_file(l.spare_dir().join(f));
         }
-        delete_soon(l, &l.spare_mount())
+        recycle::retire(l, &l.spare_mount())
     }
 
     fn unmount_volume(&self, _l: &Layout, _force: bool) -> Result<bool> {
