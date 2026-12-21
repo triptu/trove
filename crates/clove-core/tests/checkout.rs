@@ -279,7 +279,10 @@ fn clones_of_the_main_checkout() {
         lost.name
     );
     assert!(c.gc(false).unwrap().contains(&want));
-    assert!(c.clone_names().unwrap().contains(&lost.name), "a dry run changes nothing");
+    assert!(
+        c.clone_names().unwrap().contains(&lost.name),
+        "a dry run changes nothing"
+    );
     c.refresh(&Silent).unwrap();
     assert!(!c.clone_names().unwrap().contains(&lost.name));
 
