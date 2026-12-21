@@ -186,20 +186,17 @@ pub fn stale() -> bool {
     };
     let note = std::fs::read_to_string(source_note()).ok();
     needs_sync(
-        platform::watches_prs(),
         platform::runs(&service_exe()),
         note.as_deref(),
         &src,
     )
 }
 
-/// [`stale`] on its inputs: whether the PR watcher is installed (it came
-/// after the first two agents), whether the agents run the copy (None where
+/// [`stale`] on its inputs: whether the agents run the copy (None where
 /// there is no copy, on Linux), what the copy was made from, and the CLI now.
-fn needs_sync(prs: bool, runs_copy: Option<bool>, note: Option<&str>, src: &Path) -> bool {
-    if !prs {
-        return true;
-    }
+/// trove installs no PR watcher, so a missing one is not a reason to resync:
+/// it was, and every run resynced.
+fn needs_sync(runs_copy: Option<bool>, note: Option<&str>, src: &Path) -> bool {
     match runs_copy {
         None => false,
         Some(false) => true,
@@ -232,18 +229,16 @@ mod tests {
         let v31 = Path::new("/opt/homebrew/Cellar/clove/0.1.31/bin/clove");
         let note = Some("/opt/homebrew/Cellar/clove/0.1.30/bin/clove\n");
         assert!(
-            needs_sync(true, Some(false), None, v31),
+            needs_sync(Some(false), None, v31),
             "agents written by an older clove"
         );
-        assert!(!needs_sync(true, Some(true), note, v30), "copy is current");
+        assert!(!needs_sync(Some(true), note, v30), "copy is current");
         assert!(
-            needs_sync(true, Some(true), note, v31),
+            needs_sync(Some(true), note, v31),
             "brew upgrade without a sync"
         );
-        assert!(needs_sync(true, Some(true), None, v30), "copy with no note");
-        assert!(!needs_sync(true, None, None, v31), "no copy on this platform");
-        assert!(needs_sync(false, Some(true), note, v30), "no PR watcher yet");
-        assert!(needs_sync(false, None, None, v31), "no PR watcher yet, on Linux");
+        assert!(needs_sync(Some(true), None, v30), "copy with no note");
+        assert!(!needs_sync(None, None, v31), "no copy on this platform");
     }
 
     #[test]

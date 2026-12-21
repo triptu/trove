@@ -116,6 +116,12 @@ pub fn upgrade(ctx: &Ctx, a: &UpgradeArgs) -> Result<()> {
 /// installed CLI rewrites them once this run exits. Its own process group,
 /// so launchd ending this job leaves it running.
 pub fn heal_service() {
+    // Not from inside a trove agent: launchd counts the sync as part of the
+    // job, so reloading this job stops the sync before it loads the job
+    // again, and the agent stays unloaded. A run from a terminal heals it.
+    if std::env::var("XPC_SERVICE_NAME").is_ok_and(|l| l.starts_with("dev.trove.")) {
+        return;
+    }
     if !clove_core::service::stale() {
         return;
     }
